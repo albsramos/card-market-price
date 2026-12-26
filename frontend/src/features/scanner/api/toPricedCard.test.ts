@@ -50,10 +50,12 @@ describe('toPricedCard', () => {
     expect(headlinePrice(card, 'USD')).toBeNull();
   });
 
-  it('prices the Unlimited printing of an old card, not the 1st Edition', () => {
+  it('leaves 1st Edition out of the prices and the Cardmarket link', () => {
     const tcgplayer = { '1st-edition-holofoil': { marketPrice: 149 }, 'unlimited-holofoil': { marketPrice: 33 } };
     const card = toPricedCard({ ...mewtwo, pricing: { tcgplayer } }, 'pt');
     expect(headlinePrice(card, 'USD')).toBe(33);
     expect(headlinePrinting(card, 'USD')).toBe('Unlimited holo');
+    expect(card.prices.USD).toHaveLength(1);
+    expect(card.shopUrls.EUR).toContain('&isFirstEd=N');
   });
 });

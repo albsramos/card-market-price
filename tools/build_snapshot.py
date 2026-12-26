@@ -2,6 +2,7 @@
 
     python tools/build_snapshot.py --cache .cache/index
 
+Also writes frontend/public/unlimited: pictures of the oldest cards without the 1st Edition stamp, for the live app.
 Used by `make artifact`. Prices are fetched once per card and kept in the cache; delete prices.jsonl to refresh them.
 Cards are spread over files by `shard_of`. That and the size of the picture sheets must match frontend/src/features/scanner/api/snapshot.ts.
 """
@@ -10,14 +11,18 @@ import argparse
 import asyncio
 import json
 import random
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import aiohttp
 import cv2
 import numpy as np
 
+from first_edition import STAMPED_SETS, StampRemover, is_stamped
+
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "frontend/snapshot"
+UNLIMITED = ROOT / "frontend/public/unlimited"
 WALL_LIST = ROOT / "frontend/src/features/scanner/components/Scanner/WallCard/cardPictures.ts"
 API = "https://api.tcgdex.net/v2"
 SHARDS = 26
@@ -89,19 +94,31 @@ def sheet_of(pictures: list[np.ndarray]) -> np.ndarray:
 def write(cache: Path, card_ids: list[str], cards: dict[str, dict]) -> None:
     for folder in ("prices", "pictures", "wall"):
         (OUTPUT / folder).mkdir(parents=True, exist_ok=True)
-    shards = [({}, []) for _ in range(SHARDS)]
-    for index_id in card_ids:
-        if index_id not in cards:
-            continue
-        entries, pictures = shards[shard_of(index_id)]
+    stamps = StampRemover(cache / "pictures/en")
+
+    def small_picture(index_id: str) -> np.ndarray:
         picture = cv2.imread(str(picture_path(cache, index_id)))
-        small = cv2.resize(picture, PICTURE_SIZE, interpolation=cv2.INTER_AREA)
-        entries[index_id] = {"card": cards[index_id], "picture": len(pictures)}
-        pictures.append(small)
-    for number, (entries, pictures) in enumerate(shards):
+        if is_stamped(index_id):
+            picture = stamps.remove(picture)
+        return cv2.resize(picture, PICTURE_SIZE, interpolation=cv2.INTER_AREA)
+
+    def write_shard(number: int) -> None:
+        shard = [card_id for card_id in priced if shard_of(card_id) == number]
+        entries = {card_id: {"card": cards[card_id], "picture": place} for place, card_id in enumerate(shard)}
         text = json.dumps(entries, ensure_ascii=False, separators=(",", ":"))
         (OUTPUT / f"prices/{number}.json").write_text(text)
-        cv2.imwrite(str(OUTPUT / f"pictures/{number}.webp"), sheet_of(pictures), [cv2.IMWRITE_WEBP_QUALITY, 50])
+        sheet = sheet_of([pictures[card_id] for card_id in shard])
+        cv2.imwrite(str(OUTPUT / f"pictures/{number}.webp"), sheet, [cv2.IMWRITE_WEBP_QUALITY, 50])
+
+    priced = [card_id for card_id in card_ids if card_id in cards]
+    with ThreadPoolExecutor() as pool:
+        pictures = dict(zip(priced, pool.map(small_picture, priced)))
+        list(pool.map(write_shard, range(SHARDS)))
+    unlimited = {card_id: pictures[card_id] for card_id in priced if STAMPED_SETS.match(card_id)}
+    # The live app shows the source's own pictures, except for these.
+    UNLIMITED.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(UNLIMITED / "sheet.webp"), sheet_of(list(unlimited.values())), [cv2.IMWRITE_WEBP_QUALITY, 60])
+    (UNLIMITED / "cards.json").write_text(json.dumps(list(unlimited), separators=(",", ":")))
     listed = WALL_LIST.read_text().split("`")[1].split()
     paths = [picture_path(cache, "-".join(path.split("/")[1:])) for path in listed]
     chosen = random.Random(3).sample([path for path in paths if path.exists()], WALL_PICTURES)

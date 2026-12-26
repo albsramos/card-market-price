@@ -67,6 +67,15 @@ an English price after one frame, so choosing the right language matters.
 In old sets the holo and the plain card share a picture and differ in number and price. The matcher preferred the plain
 Vileplume for a holo one in real footage. These pairs are listed in `cards.json` and always put to the user.
 
+## 1st Edition
+
+The app prices Unlimited cards only. 1st Edition is dropped from the TCGplayer prices and filtered out of the Cardmarket
+link. Cardmarket's own figure is one number per card and can't be split by edition.
+
+The picture source, and two others tried, only have 1st Edition scans of Base, Jungle, Fossil, Team Rocket, Gym and Neo.
+`tools/first_edition.py` finds the stamp and paints it over in 938 pictures, for display only. `make artifact` writes them
+to `frontend/public/unlimited`.
+
 ## Photos and videos
 
 `recording.ts` steps through a file instead of playing it, and waits for every read. A 4-second phone video of old

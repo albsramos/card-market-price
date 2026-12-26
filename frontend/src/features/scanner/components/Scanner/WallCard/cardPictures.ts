@@ -1,15 +1,7 @@
 /** Picture paths for the start screen: full arts and classic holos, picked at random from the catalogue. */
 export const CARD_PICTURES = `
-base/base1/12
-base/base1/17
-base/base2/12
-base/base3/6
 base/base4/4
 base/base4/8
-base/base5/1
-base/base5/12
-base/base5/13
-base/base5/18
 base/basep/16
 ecard/ecard1/10
 ecard/ecard1/15
@@ -51,12 +43,6 @@ ex/ex7/1
 ex/ex8/10
 ex/ex9/10
 ex/ex9/5
-gym/gym1/15
-gym/gym1/9
-gym/gym2/10
-gym/gym2/2
-gym/gym2/6
-gym/gym2/7
 me/30th/142
 me/30th/154
 me/me01/139
@@ -88,19 +74,6 @@ me/me06/124
 me/me06/128
 me/me06/130
 me/me06/132
-neo/neo1/1
-neo/neo1/18
-neo/neo1/2
-neo/neo2/10
-neo/neo2/11
-neo/neo2/2
-neo/neo2/7
-neo/neo3/9
-neo/neo4/17
-neo/neo4/4
-neo/si1/13
-neo/si1/14
-neo/si1/15
 sm/sm1/153
 sm/sm1/167
 sm/sm10/229

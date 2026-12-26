@@ -21,8 +21,6 @@ const PRINTINGS: Record<string, string> = {
   unlimited: 'Unlimited',
   'unlimited-holofoil': 'Unlimited holo',
   'reverse-holofoil': 'Reverse holo',
-  '1st-edition': '1st Edition',
-  '1st-edition-holofoil': '1st Edition holo',
 };
 
 export function toPricedCard(dto: CardDto, language: Language): PricedCard {
@@ -52,11 +50,15 @@ function tcgplayerUrl(dto: CardDto): string {
 
 /** Cardmarket sells every language on one page, so the link filters its offers. */
 function cardmarketUrl(dto: CardDto, language: Language): string {
-  const filter = `&language=${LANGUAGES[language].cardmarketId}`;
+  const hasFirstEdition = tcgplayerPrintings(dto).some(([key]) => isFirstEdition(key));
+  const filter = `&language=${LANGUAGES[language].cardmarketId}${hasFirstEdition ? '&isFirstEd=N' : ''}`;
   const productId = dto.pricing?.cardmarket?.['idProduct'];
   if (typeof productId === 'number') return `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${productId}${filter}`;
   return `https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${encodeURIComponent(dto.name)}${filter}`;
 }
+
+/** 1st Edition copies sell for several times more, and the app only prices the common Unlimited ones. */
+const isFirstEdition = (printing: string) => printing.startsWith('1st-edition');
 
 const searchText = (dto: CardDto) => `${dto.name} ${dto.localId} ${dto.set.name}`;
 
@@ -69,6 +71,7 @@ function tcgplayerPrintings(dto: CardDto): [string, TcgplayerPrinting][] {
 function fromTcgplayer(dto: CardDto): Price[] {
   const order = Object.keys(PRINTINGS);
   return tcgplayerPrintings(dto)
+    .filter(([key]) => !isFirstEdition(key))
     .sort(([a], [b]) => rank(order, a) - rank(order, b))
     .map(([key, value]) => ({
       printing: PRINTINGS[key] ?? key.replaceAll('-', ' '),

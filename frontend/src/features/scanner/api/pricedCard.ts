@@ -5,6 +5,7 @@ import { parseCardId, toCardId, type Language } from '../domain/language';
 import type { PricedCard } from '../domain/price';
 import { readSnapshot } from './snapshot';
 import { toPricedCard, type CardDto } from './toPricedCard';
+import { unlimitedPicture } from './unlimitedPicture';
 
 const API = 'https://api.tcgdex.net/v2';
 
@@ -14,13 +15,20 @@ async function fetchPricedCard(language: Language, id: string, signal: AbortSign
     const { card, pictureUrl } = await readSnapshot(language === 'pt' ? id : toCardId(language, id));
     return { ...toPricedCard(card, language), imageUrl: pictureUrl };
   }
-  const fetchIn = (source: Language) => getJson<CardDto>(`${API}/${source}/cards/${encodeURI(id)}`, signal);
+  const fetchIn = async (source: Language) => {
+    const [dto, cleanUrl] = await Promise.all([
+      getJson<CardDto>(`${API}/${source}/cards/${encodeURI(id)}`, signal),
+      source === 'en' || source === 'pt' ? unlimitedPicture(id) : null,
+    ]);
+    const card = toPricedCard(dto, language);
+    return cleanUrl ? { ...card, imageUrl: cleanUrl } : card;
+  };
   try {
-    return toPricedCard(await fetchIn(language), language);
+    return await fetchIn(language);
   } catch (error) {
     // Some Portuguese cards aren't listed. The English entry is the same card.
     if (language !== 'pt' || !(error instanceof HttpError) || error.status !== 404) throw error;
-    return toPricedCard(await fetchIn('en'), language);
+    return await fetchIn('en');
   }
 }
 
