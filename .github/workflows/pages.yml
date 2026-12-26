@@ -3,7 +3,7 @@ name: Pages
 
 on:
   push:
-    branches: [main, claude/practical-einstein-64kzxk]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

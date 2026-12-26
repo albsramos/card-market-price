@@ -265,12 +265,13 @@ export class ScannerEngine {
   private followVideo(): void {
     const { video, detector } = this;
     if (!video || !detector) return;
-    const follow = () => {
+    const follow = async () => {
       // Another scan has its own loop.
       if (detector !== this.detector) return;
       const startedAt = performance.now();
       if (this.isDetectorBusy && startedAt < this.nextLookAt) return this.followVideo();
-      const motion = this.camera.next(video);
+      const motion = await this.camera.next(video);
+      if (detector !== this.detector) return;
       // On a slow phone this skips frames, so that finding cards keeps most of the time.
       const pause = (performance.now() - startedAt) / FOLLOWING_SHARE;
       this.nextLookAt = startedAt + Math.min(pause, MAX_FOLLOWING_PAUSE_MS);
@@ -285,8 +286,8 @@ export class ScannerEngine {
       }
       this.followVideo();
     };
-    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(follow);
-    else requestAnimationFrame(follow);
+    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(() => void follow());
+    else requestAnimationFrame(() => void follow());
   }
 
   private async sendFrame(video: HTMLVideoElement, detector: Worker): Promise<void> {

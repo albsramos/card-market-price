@@ -69,6 +69,10 @@ of every video frame with the one before (Lucas-Kanade, `alignPictures.ts`), and
 and labels by the result. When an answer arrives, the tracked corners are first moved to where they should be, so smoothing
 doesn't make them trail.
 
+The copy comes straight from the brightness data of the frame (`readBrightness.ts`), which took 0.8 ms where drawing it took
+8.5 ms. Slower following cost found cards in the same time. Some phones may store frames turned, so it is checked against a
+drawn copy now and then, and dropped if they keep differing.
+
 Measured on real footage, for cards fully in view and an answer every 167 ms: corners were off by 22% of a card's width when
 left where they were found, and by 1.7% with this, which is mostly jitter of the card finder. It assumes the cards lie still.
 A card moved by hand is only corrected at the next answer. Cards cut off by the edge of the screen fit less well, because the

@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { andThen, invert, moveQuad, STILL, type Affine } from '../domain/affine';
 import type { Quad } from '../domain/geometry';
 import { alignPictures, pyramidOf } from './alignPictures';
+import { isSamePicture } from './readBrightness';
 
 const WIDTH = 90;
 const HEIGHT = 160;
@@ -36,4 +37,11 @@ it('stays put in front of a plain wall', () => {
 it('undoes a movement with its inverse', () => {
   const motion: Affine = [1.1, 0.2, -0.3, 0.9, 12, -7];
   andThen(motion, invert(motion)).forEach((value, i) => expect(value).toBeCloseTo(STILL[i]!));
+});
+
+it('notices a frame that is stored upside down, but not a different brightness range', () => {
+  const [picture] = pictureAfter(STILL);
+  const changed = (data: Float32Array) => ({ ...picture!, data });
+  expect(isSamePicture(picture!, changed(picture!.data.map((value) => 16 + value * 0.86)))).toBe(true);
+  expect(isSamePicture(picture!, changed(picture!.data.toReversed()))).toBe(false);
 });
