@@ -1,0 +1,37 @@
+.root {
+  position: absolute;
+  inset-block-start: var(--y);
+  inset-inline-start: var(--x);
+  translate: -50% -50%;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-1);
+  background: var(--color-scrim);
+  color: var(--color-text);
+  font-size: var(--font-size-2);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* A finger-sized target around a small label. */
+.root::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  inline-size: max(100%, var(--touch));
+  block-size: var(--touch);
+}
+
+.root[data-state='ambiguous'] {
+  color: var(--color-choice);
+}
+
+.damaged {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-1);
+  font-weight: 400;
+}

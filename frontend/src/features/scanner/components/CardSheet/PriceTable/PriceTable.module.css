@@ -1,0 +1,45 @@
+.root {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.root + .root {
+  margin-block-start: var(--space-4);
+}
+
+.caption {
+  padding-block-end: var(--space-1);
+  font-size: var(--font-size-3);
+  font-weight: 650;
+  text-align: start;
+}
+
+.updated {
+  margin-inline-start: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-1);
+  font-weight: 400;
+}
+
+.root :is(th, td) {
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--color-border);
+  font-weight: 400;
+  text-align: end;
+}
+
+.root th:first-child {
+  text-align: start;
+}
+
+.root thead th {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-1);
+}
+
+.root .market {
+  font-size: var(--font-size-3);
+  font-weight: 650;
+}

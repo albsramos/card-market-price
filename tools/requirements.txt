@@ -1,0 +1,4 @@
+aiohttp
+numpy
+onnxruntime
+opencv-python-headless

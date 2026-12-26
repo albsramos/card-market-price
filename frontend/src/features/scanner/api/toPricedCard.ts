@@ -1,0 +1,96 @@
+import type { Price, PricedCard } from '../domain/price';
+
+type TcgplayerPrinting = { productId?: number; lowPrice?: number | null; marketPrice?: number | null; highPrice?: number | null };
+
+export type CardDto = {
+  id: string;
+  name: string;
+  localId: string;
+  image?: string;
+  set: { name: string; cardCount?: { official?: number } };
+  pricing?: {
+    cardmarket?: ({ updated?: string } & Record<string, unknown>) | null;
+    tcgplayer?: ({ updated?: string; unit?: string } & Record<string, unknown>) | null;
+  } | null;
+};
+
+const PRINTINGS: Record<string, string> = {
+  normal: 'Normal',
+  holofoil: 'Holo',
+  unlimited: 'Unlimited',
+  'unlimited-holofoil': 'Unlimited holo',
+  'reverse-holofoil': 'Reverse holo',
+  '1st-edition': '1st Edition',
+  '1st-edition-holofoil': '1st Edition holo',
+};
+
+export function toPricedCard(dto: CardDto): PricedCard {
+  const official = dto.set.cardCount?.official;
+  return {
+    id: dto.id,
+    name: dto.name,
+    number: official ? `${dto.localId}/${official}` : dto.localId,
+    setName: dto.set.name,
+    imageUrl: dto.image ? `${dto.image}/low.webp` : null,
+    prices: { USD: fromTcgplayer(dto), EUR: fromCardmarket(dto) },
+    updatedAt: {
+      USD: dto.pricing?.tcgplayer?.updated ?? null,
+      EUR: dto.pricing?.cardmarket?.updated ?? null,
+    },
+    shopUrls: { USD: tcgplayerUrl(dto), EUR: cardmarketUrl(dto) },
+  };
+}
+
+/** Straight to the product when its id is known, otherwise a search for it. */
+function tcgplayerUrl(dto: CardDto): string {
+  const productId = tcgplayerPrintings(dto).find(([, printing]) => printing.productId)?.[1].productId;
+  if (productId) return `https://www.tcgplayer.com/product/${productId}`;
+  return `https://www.tcgplayer.com/search/pokemon/product?q=${encodeURIComponent(searchText(dto))}`;
+}
+
+function cardmarketUrl(dto: CardDto): string {
+  const productId = dto.pricing?.cardmarket?.['idProduct'];
+  if (typeof productId === 'number') return `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${productId}`;
+  return `https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${encodeURIComponent(dto.name)}`;
+}
+
+const searchText = (dto: CardDto) => `${dto.name} ${dto.localId} ${dto.set.name}`;
+
+function tcgplayerPrintings(dto: CardDto): [string, TcgplayerPrinting][] {
+  return Object.entries(dto.pricing?.tcgplayer ?? {}).filter(
+    (entry): entry is [string, TcgplayerPrinting] => typeof entry[1] === 'object' && entry[1] !== null,
+  );
+}
+
+function fromTcgplayer(dto: CardDto): Price[] {
+  const order = Object.keys(PRINTINGS);
+  return tcgplayerPrintings(dto)
+    .sort(([a], [b]) => rank(order, a) - rank(order, b))
+    .map(([key, value]) => ({
+      printing: PRINTINGS[key] ?? key.replaceAll('-', ' '),
+      low: positive(value.lowPrice),
+      market: positive(value.marketPrice),
+      high: positive(value.highPrice),
+    }));
+}
+
+/** Cardmarket gives one regular and one foil price per card, and no highest listing. */
+function fromCardmarket(dto: CardDto): Price[] {
+  const guide = dto.pricing?.cardmarket;
+  if (!guide) return [];
+  const rows = [
+    { printing: 'Standard', low: positive(guide['low']), market: positive(guide['trend']), high: null },
+    { printing: 'Holo / reverse', low: positive(guide['low-holo']), market: positive(guide['trend-holo']), high: null },
+  ];
+  return rows.filter((row) => row.low !== null || row.market !== null);
+}
+
+/** The feed uses 0 for "no data". */
+function positive(value: unknown): number | null {
+  return typeof value === 'number' && value > 0 ? value : null;
+}
+
+function rank(order: string[], key: string): number {
+  const index = order.indexOf(key);
+  return index === -1 ? order.length : index;
+}

@@ -1,0 +1,30 @@
+.root {
+  --step: calc(var(--card-width) * 337 / 245 + var(--space-3));
+  --duration: calc(var(--rows) * var(--seconds-per-row));
+  position: absolute;
+  inset-block-start: 0;
+  inline-size: 100%;
+  aspect-ratio: 245 / 337;
+  border-radius: var(--radius-2);
+  background: var(--color-surface);
+  /* Only transform moves, so the GPU does the work and nothing is laid out or painted again. */
+  will-change: transform;
+  animation: rise var(--duration) linear infinite;
+  animation-delay: calc(var(--row) * var(--seconds-per-row) * -1);
+}
+
+/* From just below the last visible row to just above the first. */
+@keyframes rise {
+  from {
+    transform: translateY(calc((var(--rows) - 1) * var(--step)));
+  }
+  to {
+    transform: translateY(calc(-1 * var(--step)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root {
+    animation-play-state: paused;
+  }
+}

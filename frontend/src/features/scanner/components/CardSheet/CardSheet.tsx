@@ -1,0 +1,46 @@
+import { usePricedCards } from '../../api/pricedCard';
+import type { Currency } from '../../domain/price';
+import styles from './CardSheet.module.css';
+import { ConditionTable } from './ConditionTable/ConditionTable';
+import { PriceTable } from './PriceTable/PriceTable';
+import { PrintingChoice } from './PrintingChoice/PrintingChoice';
+
+type CardSheetProps = { cardIds: string[]; currency: Currency; onChoose: (cardId: string) => void; onClose: () => void };
+
+export function CardSheet({ cardIds, currency, onChoose, onClose }: CardSheetProps) {
+
+  const results = usePricedCards(cardIds);
+  const cards = results.flatMap((result) => result.data ?? []);
+  const [card] = cards;
+  const isChoice = cardIds.length > 1;
+
+  return (
+    <dialog className={styles.root} open aria-label="Card details">
+      <button type="button" className={styles.close} onClick={onClose}>
+        Close
+      </button>
+      {results.some((result) => result.isError) && <p>Prices could not load. Check your connection.</p>}
+      {results.some((result) => result.isPending) && <p>Loading prices…</p>}
+      {isChoice && <PrintingChoice cards={cards} currency={currency} onChoose={onChoose} />}
+      {!isChoice && card && (
+        <>
+          <header className={styles.header}>
+            {card.imageUrl && <img className={styles.image} src={card.imageUrl} crossOrigin="anonymous" alt="" />}
+            <div>
+              <h2 className={styles.name}>{card.name}</h2>
+              <p className={styles.set}>
+                {card.setName} · {card.number}
+              </p>
+            </div>
+          </header>
+          <ConditionTable card={card} currency={currency} />
+          <PriceTable source="TCGplayer" currency="USD" card={card} />
+          <PriceTable source="Cardmarket" currency="EUR" card={card} />
+          <p className={styles.note}>
+            Lowest and highest are what sellers ask, in any condition. They are not prices for a damaged or mint copy.
+          </p>
+        </>
+      )}
+    </dialog>
+  );
+}

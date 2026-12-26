@@ -1,0 +1,17 @@
+.root {
+  padding-block: var(--space-4);
+}
+
+.amount {
+  margin: 0;
+  font-size: var(--font-size-6);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.detail {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2);
+}

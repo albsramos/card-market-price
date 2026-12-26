@@ -1,0 +1,53 @@
+.root {
+  position: absolute;
+  inset: auto 0 0;
+  inline-size: 100%;
+  max-inline-size: var(--panel);
+  max-block-size: 80%;
+  overflow-y: auto;
+  padding: var(--space-4);
+  padding-block-end: max(var(--space-6), env(safe-area-inset-bottom));
+  border: 0;
+  border-start-start-radius: var(--radius-3);
+  border-start-end-radius: var(--radius-3);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.close {
+  float: inline-end;
+  min-block-size: var(--touch);
+  padding-inline: var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.header {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin-block-end: var(--space-4);
+}
+
+.image {
+  inline-size: var(--thumb);
+  border-radius: var(--radius-1);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--font-size-4);
+}
+
+.set,
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-2);
+}
+
+.note {
+  margin-block-start: var(--space-4);
+}

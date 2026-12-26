@@ -1,0 +1,37 @@
+.root {
+  padding-block-end: var(--space-4);
+}
+
+.title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-3);
+}
+
+.list {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--color-border);
+  font-size: var(--font-size-2);
+}
+
+.amount {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.row:first-child .amount {
+  font-size: var(--font-size-3);
+  font-weight: 650;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-1);
+  line-height: 1.4;
+}

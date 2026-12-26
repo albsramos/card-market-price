@@ -1,0 +1,41 @@
+.root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  background: var(--color-bg);
+}
+
+/* Fades into the background so the text below stays readable. */
+.root::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 30%, var(--color-bg) 68%);
+}
+
+.wall {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  block-size: 75%;
+  display: flex;
+  gap: var(--space-3);
+  translate: -50%;
+  rotate: -8deg;
+}
+
+/* Neighbouring columns move at different speeds, so the wall never looks like a grid. */
+.column {
+  --seconds-per-row: 9s;
+  position: relative;
+  inline-size: var(--card-width);
+}
+
+.column:nth-child(3n + 2) {
+  --seconds-per-row: 12s;
+}
+
+.column:nth-child(3n) {
+  --seconds-per-row: 10.5s;
+}

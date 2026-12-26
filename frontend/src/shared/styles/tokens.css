@@ -1,0 +1,41 @@
+:root {
+  color-scheme: dark;
+  --color-bg: #0c0e10;
+  --color-surface: #16191d;
+  --color-scrim: rgb(12 14 16 / 82%);
+  --color-text: #f3f5f7;
+  --color-text-muted: #a3abb5;
+  --color-accent: #2b4dff;
+  /* The accent, lightened so small text stays readable on the dark background. */
+  --color-accent-on-dark: #93a5ff;
+  --color-accent-text: #ffffff;
+  --color-choice: #ffc04d;
+  --color-outline: rgb(255 255 255 / 85%);
+  --color-outline-idle: rgb(255 255 255 / 35%);
+  --color-border: #2a3037;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+
+  --radius-1: 6px;
+  --radius-2: 10px;
+  --radius-3: 20px;
+  --radius-full: 999px;
+
+  --font-body: system-ui, sans-serif;
+  --font-size-1: 0.75rem;
+  --font-size-2: 0.875rem;
+  --font-size-3: 1rem;
+  --font-size-4: 1.25rem;
+  --font-size-5: 1.75rem;
+  --font-size-6: 2.5rem;
+
+  --touch: 2.75rem;
+  --thumb: 4.5rem;
+  --panel: 30rem;
+  --page: 40rem;
+  --stroke: 2px;
+}
