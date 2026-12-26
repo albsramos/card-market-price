@@ -1,6 +1,7 @@
 import { SegmentedControl } from '@/shared/ui/SegmentedControl/SegmentedControl';
 import { usePricedCards } from '../../api/pricedCard';
 import type { Finding } from '../../domain/scanLog';
+import { sortFindings } from '../../domain/sortFindings';
 import type { View } from '../../domain/tracker';
 import { useCurrency } from '../../hooks/usePreferences';
 import { PRICE_SOURCES } from '../switchOptions';
@@ -20,8 +21,11 @@ export function ScanResults({ findings, views, onOpen, onRemove, onNewScan }: Sc
   const [currency, setCurrency] = useCurrency();
   // Cards still to be chosen show their first match but don't count towards the total.
   const results = usePricedCards(findings.map((finding) => finding.cardIds[0]!));
-  const counted = findings.flatMap((finding, i) => {
-    const card = results[i]?.data;
+  const rows = sortFindings(
+    findings.map((finding, i) => ({ finding, card: results[i]?.data, isFailed: results[i]?.isError })),
+    currency,
+  );
+  const counted = rows.flatMap(({ finding, card }) => {
     return card && finding.kind === 'identified' ? { card, copies: finding.copies } : [];
   });
 
@@ -41,13 +45,13 @@ export function ScanResults({ findings, views, onOpen, onRemove, onNewScan }: Sc
         <>
           <ResultsTotal cards={counted} openCount={openCount} currency={currency} />
           <ul className={styles.list}>
-            {findings.map((finding, i) => (
+            {rows.map(({ finding, card, isFailed }) => (
               <ResultRow
                 key={finding.key}
                 finding={finding}
-                card={results[i]?.data}
+                card={card}
                 thumbnail={views.get(finding.cardIds[0]!)?.thumbnail}
-                isFailed={results[i]?.isError}
+                isFailed={isFailed}
                 preferredCurrency={currency}
                 onOpen={() => onOpen(finding)}
                 onRemove={() => onRemove(finding.key)}
