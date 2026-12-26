@@ -5,6 +5,9 @@
  */
 export type Signature = Float32Array;
 
+/** The same few pixels before normalising (RGBA). Shown blurred until the real picture loads. */
+export type Thumbnail = Uint8ClampedArray<ArrayBuffer>;
+
 export const SIGNATURE_WIDTH = 12;
 export const SIGNATURE_HEIGHT = 16;
 

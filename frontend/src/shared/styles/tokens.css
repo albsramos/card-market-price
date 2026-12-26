@@ -15,6 +15,7 @@
   --color-outline-idle: rgb(255 255 255 / 35%);
   --color-border: #2a3037;
   --color-tag: #262c33;
+  --gradient-shimmer: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 22%) 50%, transparent 80%);
   --gradient-shiny: linear-gradient(110deg, #ffd9ec, #fff3c4 30%, #c9f7e4 60%, #c9d6ff);
 
   --space-1: 0.25rem;

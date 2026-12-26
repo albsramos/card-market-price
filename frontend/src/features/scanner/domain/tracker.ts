@@ -14,9 +14,9 @@ import {
 import { LANGUAGES } from './language';
 import { ScanLog } from './scanLog';
 import { keyOf, pictureKeyOf, SessionMemory } from './sessionMemory';
-import { similarity, type Signature } from './signature';
+import { similarity, type Signature, type Thumbnail } from './signature';
 
-export type Detection = { quad: Quad; signature: Signature; sharpness: number };
+export type Detection = { quad: Quad; signature: Signature; thumbnail: Thumbnail; sharpness: number };
 
 export type Track = {
   id: number;
@@ -25,6 +25,7 @@ export type Track = {
   /** Exactly where the card is in the latest frame, for reading it. */
   exactQuad: Quad;
   signature: Signature;
+  thumbnail: Thumbnail;
   /** How the card looked when tracking began, or when it was identified. Never updated, so a label can't drift. */
   anchor: Signature;
   sharpness: number;
@@ -73,6 +74,9 @@ export const TRACKING = {
   minCardWidth: 48,
 };
 
+/** How a card looked to the camera. */
+export type View = { thumbnail: Thumbnail; sharpness: number };
+
 type Frame = { width: number; height: number; now: number };
 
 /**
@@ -84,9 +88,15 @@ export class Tracker {
   private nextId = 1;
   readonly memory = new SessionMemory();
   readonly log = new ScanLog();
+  private views: ReadonlyMap<string, View> = new Map();
 
   get tracks(): readonly Track[] {
     return this.list;
+  }
+
+  /** The sharpest view of each card found so far, by card id. A new map whenever one changes. */
+  get bestViews(): ReadonlyMap<string, View> {
+    return this.views;
   }
 
   update(detections: Detection[], frame: Frame): void {
@@ -262,6 +272,7 @@ export class Tracker {
     this.list = [];
     this.memory.clear();
     this.log.clear();
+    this.views = new Map();
   }
 
   /**
@@ -282,7 +293,19 @@ export class Tracker {
       const isUnproven = !track.isRead && separate.some((other) => isSameAnswer(other.verdict, track.verdict));
       if (track.lastSeenAt === latest && !isRepeat && !isUnproven) separate.push(track);
     }
+    this.keepViews(separate);
     this.log.add(separate.flatMap((track) => (isSettled(track.verdict) ? track.verdict : [])));
+  }
+
+  private keepViews(tracks: Track[]): void {
+    const better = tracks.flatMap(({ verdict, thumbnail, sharpness }) => {
+      if (!isSettled(verdict)) return [];
+      const twinIds = verdict.kind === 'identified' ? (verdict.twinIds ?? []) : [];
+      return [...cardIdsOf(verdict), ...twinIds]
+        .filter((cardId) => sharpness > (this.views.get(cardId)?.sharpness ?? -1))
+        .map((cardId) => [cardId, { thumbnail, sharpness }] as const);
+    });
+    if (better.length > 0) this.views = new Map([...this.views, ...better]);
   }
 
   private checkCopy(track: Track, cardIds: string[], candidates: Candidate[], now: number): Track {

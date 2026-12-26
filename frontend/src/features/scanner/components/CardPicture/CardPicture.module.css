@@ -1,0 +1,61 @@
+.root {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  inline-size: var(--thumb);
+  aspect-ratio: 63 / 88;
+  overflow: hidden;
+  border-radius: var(--radius-1);
+  background: var(--color-tag);
+  isolation: isolate;
+}
+
+.blurred,
+.image {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+/* Slightly too large, so the blur doesn't fade out at the edges. */
+.blurred {
+  scale: 1.15;
+  filter: blur(3px);
+}
+
+.image {
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 250ms ease-out;
+}
+
+.root[data-state='loaded'] .image {
+  opacity: 1;
+}
+
+/* A band of light that says the picture is on its way. */
+.root[data-state='loading']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--gradient-shimmer);
+  translate: -100% 0;
+  animation: sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes sweep {
+  to {
+    translate: 100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image {
+    transition: none;
+  }
+
+  .root[data-state='loading']::after {
+    animation: none;
+  }
+}

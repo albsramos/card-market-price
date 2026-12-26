@@ -31,11 +31,6 @@
   margin-block-end: var(--space-4);
 }
 
-.image {
-  inline-size: var(--thumb);
-  border-radius: var(--radius-1);
-}
-
 .title {
   display: grid;
   gap: var(--space-2);

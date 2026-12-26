@@ -72,6 +72,7 @@ export function Scanner() {
       {phase === 'finished' && (
         <ScanResults
           findings={findings}
+          views={scanner.views}
           onOpen={setSelection}
           onRemove={scanner.remove}
           onNewScan={handleNewScan}
@@ -100,6 +101,7 @@ export function Scanner() {
         <CardSheet
           cardIds={selection.cardIds}
           kind={selection.kind}
+          views={scanner.views}
           currency={currency}
           onChoose={handleChoose}
           onClose={() => setSelection(null)}

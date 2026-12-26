@@ -21,7 +21,9 @@ async function fetchPricedCard(language: Language, id: string, signal: AbortSign
       source === 'en' || source === 'pt' ? unlimitedPicture(id) : null,
     ]);
     const card = toPricedCard(dto, language);
-    return cleanUrl ? { ...card, imageUrl: cleanUrl } : card;
+    if (cleanUrl) return { ...card, imageUrl: cleanUrl };
+    if (card.imageUrl) loadAhead(card.imageUrl);
+    return card;
   };
   try {
     return await fetchIn(language);
@@ -30,6 +32,14 @@ async function fetchPricedCard(language: Language, id: string, signal: AbortSign
     if (language !== 'pt' || !(error instanceof HttpError) || error.status !== 404) throw error;
     return await fetchIn('en');
   }
+}
+
+/** Fetches the picture while the scan is still going, so the list has it when it opens. */
+function loadAhead(url: string): void {
+  const image = new Image();
+  // Must match how CardPicture asks for it, or the browser fetches it twice.
+  image.crossOrigin = 'anonymous';
+  image.src = url;
 }
 
 /** Every copy of a card shares one cached request, however many times it is scanned. */

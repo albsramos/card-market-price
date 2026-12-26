@@ -1,6 +1,7 @@
 import { SegmentedControl } from '@/shared/ui/SegmentedControl/SegmentedControl';
 import { usePricedCards } from '../../api/pricedCard';
 import type { Finding } from '../../domain/scanLog';
+import type { View } from '../../domain/tracker';
 import { useCurrency } from '../../hooks/usePreferences';
 import { PRICE_SOURCES } from '../switchOptions';
 import { ResultRow } from './ResultRow/ResultRow';
@@ -9,12 +10,13 @@ import styles from './ScanResults.module.css';
 
 type ScanResultsProps = {
   findings: readonly Finding[];
+  views: ReadonlyMap<string, View>;
   onOpen: (finding: Finding) => void;
   onRemove: (key: string) => void;
   onNewScan: () => void;
 };
 
-export function ScanResults({ findings, onOpen, onRemove, onNewScan }: ScanResultsProps) {
+export function ScanResults({ findings, views, onOpen, onRemove, onNewScan }: ScanResultsProps) {
   const [currency, setCurrency] = useCurrency();
   // Cards still to be chosen show their first match but don't count towards the total.
   const results = usePricedCards(findings.map((finding) => finding.cardIds[0]!));
@@ -44,6 +46,7 @@ export function ScanResults({ findings, onOpen, onRemove, onNewScan }: ScanResul
                 key={finding.key}
                 finding={finding}
                 card={results[i]?.data}
+                thumbnail={views.get(finding.cardIds[0]!)?.thumbnail}
                 isFailed={results[i]?.isError}
                 preferredCurrency={currency}
                 onOpen={() => onOpen(finding)}

@@ -3,7 +3,7 @@ import type { Verdict } from '../domain/identity';
 import type { Language } from '../domain/language';
 import type { Signature } from '../domain/signature';
 import type { Finding } from '../domain/scanLog';
-import { isNumberWanted, Tracker } from '../domain/tracker';
+import { isNumberWanted, Tracker, type View } from '../domain/tracker';
 import { describeCameraError, openCamera } from './camera';
 import type { DetectReply, DetectRequest, IdentifyReply, IdentifyRequest } from './messages';
 import { framesOf, type RecordedFrame } from './recording';
@@ -17,6 +17,8 @@ export type ScannerState = {
   cards: VisibleCard[];
   /** Visible cards still without an answer. */
   waitingCount: number;
+  /** How each found card looked to the camera, by card id. */
+  views: ReadonlyMap<string, View>;
   /** How much of a photo or video has been read, from 0 to 1. */
   progress: number;
   /** Every card found in this scan. Kept after the scan is finished. */
@@ -29,6 +31,7 @@ const IDLE: ScannerState = {
   frame: { width: 1280, height: 720 },
   cards: [],
   waitingCount: 0,
+  views: new Map(),
   progress: 0,
   findings: [],
 };
@@ -113,7 +116,7 @@ export class ScannerEngine {
   finish(): void {
     this.tracker.record();
     this.release();
-    this.set({ phase: 'finished', cards: [], waitingCount: 0, findings: this.tracker.log.findings });
+    this.set({ phase: 'finished', cards: [], waitingCount: 0, findings: this.tracker.log.findings, views: this.tracker.bestViews });
   }
 
   /** Cards already found keep the language they were scanned in. */
@@ -265,6 +268,7 @@ export class ScannerEngine {
       }),
       cards: this.detector ? this.tracker.visible.map(({ id, quad, verdict }) => ({ trackId: id, quad, verdict })) : [],
       findings: this.tracker.log.findings,
+      views: this.tracker.bestViews,
     });
   }
 

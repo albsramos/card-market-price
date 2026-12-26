@@ -16,7 +16,8 @@ function look(card: number, noise = 0): Signature {
 
 function at(x: number, y: number, card: number, options: Partial<Detection> & { noise?: number } = {}): Detection {
   const quad: Quad = [[x, y], [x + 100, y], [x + 100, y + 140], [x, y + 140]];
-  return { quad, sharpness: options.sharpness ?? 100, signature: look(card, options.noise) };
+  const thumbnail = new Uint8ClampedArray([card]);
+  return { quad, thumbnail, sharpness: options.sharpness ?? 100, signature: look(card, options.noise) };
 }
 
 const clear = (cardId: string): Read => ({
@@ -261,6 +262,16 @@ describe('Tracker', () => {
       tracker.addNumberRead(card!.id, { 'base2-31': -9, 'base2-15': -0.1 }, 10);
       tracker.addNumberRead(card!.id, { 'base2-31': -30, 'base2-15': -20 }, 20);
       expect(tracker.tracks[0]!.verdict.kind).toBe('ambiguous');
+    });
+
+    it('keeps the sharpest view of a card, for both twins', () => {
+      const tracker = new Tracker();
+      const [card] = scan(tracker, [at(100, 100, 1, { sharpness: 50 })], 0);
+      expect(tracker.bestViews.size).toBe(0);
+      tracker.addRead(card!.id, vileplume, look(1), 0);
+      scan(tracker, [at(100, 100, 1, { sharpness: 90 })], 50);
+      scan(tracker, [at(100, 100, 1, { sharpness: 20 })], 100);
+      expect([...tracker.bestViews].map(([id, { sharpness }]) => [id, sharpness])).toEqual([['base2-31', 90], ['base2-15', 90]]);
     });
 
     it('takes one very clear look, so a photo can settle it too', () => {

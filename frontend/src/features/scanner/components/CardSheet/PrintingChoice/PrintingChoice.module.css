@@ -31,11 +31,6 @@
   cursor: pointer;
 }
 
-.image {
-  inline-size: var(--thumb);
-  border-radius: var(--radius-1);
-}
-
 .name {
   display: grid;
   gap: var(--space-1);

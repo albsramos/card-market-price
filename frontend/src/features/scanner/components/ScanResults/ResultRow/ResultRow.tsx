@@ -8,12 +8,16 @@ import {
   type PricedCard,
 } from '../../../domain/price';
 import type { Finding } from '../../../domain/scanLog';
+import type { Thumbnail } from '../../../domain/signature';
+import { CardPicture } from '../../CardPicture/CardPicture';
 import { CardTags } from '../../CardTags/CardTags';
 import styles from './ResultRow.module.css';
 
 type ResultRowProps = {
   finding: Finding;
   card: PricedCard | undefined;
+  /** How the camera saw it. */
+  thumbnail: Thumbnail | undefined;
   isFailed?: boolean;
   /** The shop the user prefers. Another is shown if only that one has a price. */
   preferredCurrency: Currency;
@@ -23,8 +27,18 @@ type ResultRowProps = {
 
 const SHOPS: Record<Currency, string> = { USD: 'TCGplayer', EUR: 'Cardmarket' };
 
-export function ResultRow({ finding, card, isFailed = false, preferredCurrency, onOpen, onRemove }: ResultRowProps) {
-  if (!card) return <li className={styles.root}>{isFailed ? 'This card could not load.' : 'Loading…'}</li>;
+export function ResultRow({ finding, card, thumbnail, isFailed = false, preferredCurrency, onOpen, onRemove }: ResultRowProps) {
+  const picture = (
+    <CardPicture className={styles.picture} url={isFailed ? null : card?.imageUrl} thumbnail={thumbnail} />
+  );
+  if (!card) {
+    return (
+      <li className={styles.root}>
+        {picture}
+        {isFailed ? 'This card could not load.' : <span className={styles.skeleton} role="status" aria-label="Loading card" />}
+      </li>
+    );
+  }
 
   const isChoice = finding.kind !== 'identified';
   const question = finding.kind === 'suggested' ? 'Confirm' : 'Pick one';
@@ -35,7 +49,7 @@ export function ResultRow({ finding, card, isFailed = false, preferredCurrency, 
 
   return (
     <li className={styles.root}>
-      {card.imageUrl && <img className={styles.image} src={card.imageUrl} crossOrigin="anonymous" alt="" />}
+      {picture}
       <button type="button" className={styles.name} onClick={onOpen}>
         {card.name}
         {finding.copies > 1 && ` ×${finding.copies}`}

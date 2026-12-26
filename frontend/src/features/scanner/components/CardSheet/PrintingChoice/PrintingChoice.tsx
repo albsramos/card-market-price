@@ -1,16 +1,19 @@
 import { formatPrice, headlinePrice, pricedCurrency, type Currency, type PricedCard } from '../../../domain/price';
+import type { View } from '../../../domain/tracker';
+import { CardPicture } from '../../CardPicture/CardPicture';
 import { CardTags } from '../../CardTags/CardTags';
 import styles from './PrintingChoice.module.css';
 
 type PrintingChoiceProps = {
   cards: PricedCard[];
+  views: ReadonlyMap<string, View>;
   /** The card may not be among these at all. */
   isGuess?: boolean;
   currency: Currency;
   onChoose: (cardId: string) => void;
 };
 
-export function PrintingChoice({ cards, isGuess = false, currency, onChoose }: PrintingChoiceProps) {
+export function PrintingChoice({ cards, views, isGuess = false, currency, onChoose }: PrintingChoiceProps) {
   return (
     <section>
       <h2 className={styles.title}>{isGuess ? 'Is it one of these?' : 'Which one is it?'}</h2>
@@ -23,7 +26,7 @@ export function PrintingChoice({ cards, isGuess = false, currency, onChoose }: P
         {cards.map((card) => (
           <li key={card.id}>
             <button type="button" className={styles.option} onClick={() => onChoose(card.id)}>
-              {card.imageUrl && <img className={styles.image} src={card.imageUrl} crossOrigin="anonymous" alt="" />}
+              <CardPicture url={card.imageUrl} thumbnail={views.get(card.id)?.thumbnail} />
               <span className={styles.name}>
                 {card.name}
                 <CardTags card={card} isLanguageShown={false} />

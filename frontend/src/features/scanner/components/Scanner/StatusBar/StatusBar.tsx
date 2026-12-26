@@ -8,7 +8,7 @@ export function StatusBar({ foundCount, waitingCount, children, onFinish }: Stat
     <div className={styles.root}>
       <p className={styles.status}>
         <strong>{foundCount}</strong> found
-        {waitingCount > 0 && <span className={styles.waiting}>{waitingCount} left to read</span>}
+        {waitingCount > 0 && <span className={styles.waiting}>Looking up {waitingCount} more…</span>}
       </p>
       {children}
       <button type="button" className={styles.finish} onClick={onFinish}>

@@ -1,5 +1,5 @@
 import type { Quad } from '../domain/geometry';
-import { SIGNATURE_HEIGHT, SIGNATURE_WIDTH, toSignature } from '../domain/signature';
+import { SIGNATURE_HEIGHT, SIGNATURE_WIDTH, toSignature, type Thumbnail } from '../domain/signature';
 import type { Detection } from '../domain/tracker';
 import type { DetectReply, DetectRequest } from './messages';
 import { createSession, ort } from './onnx';
@@ -70,20 +70,23 @@ function describe(frame: ImageBitmap, quads: Quad[]): Detection[] {
   return quads.map((quad) => {
     const small = quad.map(([x, y]) => [x * scale, y * scale] as const) as unknown as Quad;
     const flat = warpCard(picture, small, SHARPNESS_WIDTH, SHARPNESS_HEIGHT);
+    const thumbnail = shrink(flat);
     return {
       quad,
+      thumbnail,
       sharpness: sharpnessOf(flat, SHARPNESS_WIDTH, SHARPNESS_HEIGHT),
-      signature: toSignature(shrink(flat)),
+      signature: toSignature(thumbnail),
     };
   });
 }
 
 /** Averages the flat card down to signature size (both sizes divide evenly). */
-function shrink(flat: Uint8ClampedArray): Uint8ClampedArray {
+function shrink(flat: Uint8ClampedArray): Thumbnail {
   const block = SHARPNESS_WIDTH / SIGNATURE_WIDTH;
   const out = new Uint8ClampedArray(SIGNATURE_WIDTH * SIGNATURE_HEIGHT * 4);
   for (let y = 0; y < SIGNATURE_HEIGHT; y++) {
     for (let x = 0; x < SIGNATURE_WIDTH; x++) {
+      out[(y * SIGNATURE_WIDTH + x) * 4 + 3] = 255;
       for (let channel = 0; channel < 3; channel++) {
         let sum = 0;
         for (let j = 0; j < block; j++) {
