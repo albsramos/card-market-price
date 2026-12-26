@@ -10,9 +10,12 @@
   --color-accent-on-dark: #93a5ff;
   --color-accent-text: #ffffff;
   --color-choice: #ffc04d;
+  --color-choice-quiet: rgb(255 192 77 / 16%);
   --color-outline: rgb(255 255 255 / 85%);
   --color-outline-idle: rgb(255 255 255 / 35%);
   --color-border: #2a3037;
+  --color-tag: #262c33;
+  --gradient-shiny: linear-gradient(110deg, #ffd9ec, #fff3c4 30%, #c9f7e4 60%, #c9d6ff);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

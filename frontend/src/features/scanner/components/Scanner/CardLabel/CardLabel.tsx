@@ -41,7 +41,7 @@ export function CardLabel({ card, frame, preferredCurrency, onSelect }: CardLabe
   const isChoice = verdict.kind !== 'identified';
   const range = first.data && !isChoice ? estimateRange(first.data, currency) : null;
   const price = range ? formatPrice(range.nearMint, currency) : 'No price';
-  const question = verdict.kind === 'suggested' ? 'Tap to confirm' : `${cardIds.length} matches`;
+  const question = verdict.kind === 'suggested' ? 'Confirm' : 'Pick one';
   const text = isChoice ? question : first.isPending ? '…' : price;
 
   return (

@@ -3,7 +3,7 @@ import type { Verdict } from '../domain/identity';
 import type { Language } from '../domain/language';
 import type { Signature } from '../domain/signature';
 import type { Finding } from '../domain/scanLog';
-import { Tracker } from '../domain/tracker';
+import { isNumberWanted, Tracker } from '../domain/tracker';
 import { describeCameraError, openCamera } from './camera';
 import type { DetectReply, DetectRequest, IdentifyReply, IdentifyRequest } from './messages';
 import { framesOf, type RecordedFrame } from './recording';
@@ -187,8 +187,15 @@ export class ScannerEngine {
       this.isIdentifierBusy = true;
       this.signaturesSent.clear();
       for (const track of queue) this.signaturesSent.set(track.id, track.signature);
-      const cards = queue.map((track) => ({ trackId: track.id, quad: track.exactQuad }));
-      const request: IdentifyRequest = { type: 'identify', frame: reply.frame, language: this.language, cards };
+      const cards = queue
+        .filter((track) => !isNumberWanted(track))
+        .map((track) => ({ trackId: track.id, quad: track.exactQuad }));
+      const numbers = queue.flatMap((track) =>
+        isNumberWanted(track) && track.verdict.kind === 'ambiguous'
+          ? { trackId: track.id, quad: track.exactQuad, cardIds: track.verdict.cardIds }
+          : [],
+      );
+      const request: IdentifyRequest = { type: 'identify', frame: reply.frame, language: this.language, cards, numbers };
       this.identifier.postMessage(request, [reply.frame]);
     } else {
       reply.frame.close();
@@ -211,6 +218,7 @@ export class ScannerEngine {
       // A read that was on its way when the language changed is out of date.
       if (signature && read.language === this.language) this.tracker.addRead(trackId, read, signature, now);
     }
+    for (const { trackId, read } of reply.numberReads) this.tracker.addNumberRead(trackId, read, now);
     this.publish();
     if (this.recording) this.requestRecordedFrame();
   }

@@ -64,8 +64,29 @@ an English price after one frame, so choosing the right language matters.
 
 ## Twins
 
-In old sets the holo and the plain card share a picture and differ in number and price. The matcher preferred the plain
-Vileplume for a holo one in real footage. These pairs are listed in `cards.json` and always put to the user.
+In old sets the holo and the plain card share a picture and differ in number and price. These pairs are listed in
+`cards.json` as `twins`, and the matcher can't tell them apart: it preferred the plain Vileplume for a holo one in real
+footage. Foil shine doesn't settle it either, because the swirls are also printed on the scans of holo cards and most
+frames show no reflection.
+
+The printed number settles it. `card-number.onnx` reads the bottom right of the flattened card and gives the odds of each
+digit. Only the two numbers of the pair are compared. Looks from several frames add up until one number leads by
+`IDENTITY.numberLead`. Looks that fit neither number are ignored. Until then the card asks the user, with the likelier version first.
+
+`tools/train_number_reader.py` trains it on catalogue pictures made to look like camera shots. The cards of every pair are
+left out of training and used as the test.
+
+| Card width in the frame | One look favours the right version | Settled within 16 looks | Settled wrongly, of 229 cards |
+|---|---|---|---|
+| 200 px | 80% | 72% | 1 |
+| 240 px | 89% | 90% | 0 |
+| 300 px | 95% | 95% | 0 |
+| 400 px | 98% | 97% | 0 |
+
+Those shots are simulated. In real footage of six old Portuguese cards about 490 px wide, 69 of 73 looks favoured the right
+version, the other 4 were near ties, and the app settled all six correctly. In a heavily compressed copy it asked about 3.
+
+It can't help where two versions share a number, such as reverse holos.
 
 ## 1st Edition
 

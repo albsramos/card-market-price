@@ -222,4 +222,72 @@ describe('Tracker', () => {
     expect(scan(tracker, [at(100, 100, 1)], 50)).toEqual([]);
     expect(scan(tracker, [at(100, 100, 1)], 600)).toHaveLength(1);
   });
+
+  describe('twins: a holo and its plain version', () => {
+    const vileplume: Read = {
+      language: 'en', looksLike: 'latin',
+      candidates: [{ cardId: 'base2-31', score: 0.7, twinIds: ['base2-15'] }, { cardId: 'other', score: 0.2 }],
+    };
+    const unsure = 'base2-15|base2-31';
+    const lines = (tracker: Tracker) => tracker.log.findings.map(({ key, copies }) => [key, copies]);
+
+    it('tells copies apart by their number and only asks about the rest', () => {
+      const tracker = new Tracker();
+      const page = [at(100, 100, 1), at(400, 100, 1), at(700, 100, 1)];
+      const cards = scan(tracker, page, 0);
+      for (const card of cards) tracker.addRead(card.id, vileplume, look(1), 0);
+      scan(tracker, page, 50);
+      scan(tracker, page, 100);
+      expect(lines(tracker)).toEqual([[unsure, 3]]);
+
+      tracker.addNumberRead(cards[0]!.id, { 'base2-31': -9, 'base2-15': -0.1 }, 100);
+      tracker.addNumberRead(cards[0]!.id, { 'base2-31': -8, 'base2-15': -0.1 }, 150);
+      tracker.addNumberRead(cards[1]!.id, { 'base2-31': -0.1, 'base2-15': -9 }, 100);
+      tracker.addNumberRead(cards[1]!.id, { 'base2-31': -0.1, 'base2-15': -8 }, 150);
+      scan(tracker, page, 200);
+      expect(lines(tracker)).toEqual([['base2-15', 1], ['base2-31', 1], [unsure, 1]]);
+
+      tracker.resolve(unsure, 'base2-15');
+      expect(lines(tracker)).toEqual([['base2-15', 2], ['base2-31', 1]]);
+      tracker.log.remove('base2-31');
+      expect(lines(tracker)).toEqual([['base2-15', 2]]);
+    });
+
+    it('needs more than one vague look, a repeated picture, or a glare', () => {
+      const tracker = new Tracker();
+      const [card] = scan(tracker, [at(100, 100, 1)], 0);
+      tracker.addRead(card!.id, vileplume, look(1), 0);
+      tracker.addNumberRead(card!.id, { 'base2-31': -9, 'base2-15': -0.1 }, 0);
+      tracker.addNumberRead(card!.id, { 'base2-31': -9, 'base2-15': -0.1 }, 10);
+      tracker.addNumberRead(card!.id, { 'base2-31': -30, 'base2-15': -20 }, 20);
+      expect(tracker.tracks[0]!.verdict.kind).toBe('ambiguous');
+    });
+
+    it('takes one very clear look, so a photo can settle it too', () => {
+      const tracker = new Tracker();
+      const [card] = scan(tracker, [at(100, 100, 1)], 0);
+      tracker.addRead(card!.id, vileplume, look(1), 0);
+      tracker.addNumberRead(card!.id, { 'base2-31': -15, 'base2-15': -0.1 }, 0);
+      expect(tracker.tracks[0]!.verdict).toMatchObject({ kind: 'identified', cardId: 'base2-15' });
+    });
+
+    it('reads the number again on the next card that looks the same', () => {
+      const tracker = new Tracker();
+      const [first] = scan(tracker, [at(100, 100, 1)], 0);
+      tracker.addRead(first!.id, vileplume, look(1), 0);
+      tracker.addNumberRead(first!.id, { 'base2-31': -9, 'base2-15': -0.1 }, 0);
+      tracker.addNumberRead(first!.id, { 'base2-31': -8, 'base2-15': -0.1 }, 10);
+      expect(tracker.tracks[0]!.verdict).toMatchObject({ kind: 'identified', cardId: 'base2-15' });
+      for (const now of [50, 100]) expect(scan(tracker, [at(100, 100, 1)], now)).toEqual([]);
+
+      scan(tracker, [], 5000);
+      const [second] = scan(tracker, [at(300, 300, 1)], 6000);
+      expect(second!.verdict).toMatchObject({ kind: 'ambiguous', cardIds: ['base2-15', 'base2-31'] });
+      tracker.addRead(second!.id, vileplume, look(1), 6000);
+      tracker.addNumberRead(second!.id, { 'base2-15': -9, 'base2-31': -0.1 }, 6000);
+      tracker.addNumberRead(second!.id, { 'base2-15': -8, 'base2-31': -0.1 }, 6010);
+      scan(tracker, [at(300, 300, 1)], 6050);
+      expect(tracker.tracks[0]!.verdict).toMatchObject({ kind: 'identified', cardId: 'base2-31' });
+    });
+  });
 });

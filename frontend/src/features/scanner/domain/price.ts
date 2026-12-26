@@ -13,6 +13,8 @@ export type PricedCard = {
   number: string;
   setName: string;
   imageUrl: string | null;
+  /** The regular printing is foil. False for a card that only has a reverse holo version, or when nobody says. */
+  isHolo: boolean;
   prices: Record<Currency, Price[]>;
   updatedAt: Record<Currency, string | null>;
   /** The card's page at TCGplayer (USD) and Cardmarket (EUR). */

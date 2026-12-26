@@ -22,6 +22,7 @@ frontend/src/features/scanner/
   components/   UI
 frontend/src/shared/             http, styles/tokens.css
 tools/build_index.py             rebuilds the card index
+tools/train_number_reader.py     trains the model that tells a holo from its plain version
 .github/workflows/pages.yml      puts every push on GitHub Pages
 ```
 

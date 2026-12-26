@@ -1,0 +1,27 @@
+.root {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  padding: 0.125rem var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-1);
+  font-size: var(--font-size-1);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.root[data-variant='secondary'] {
+  background: var(--color-tag);
+  color: var(--color-text);
+}
+
+.root[data-variant='outline'] {
+  border-color: var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.root[data-variant='shiny'] {
+  background: var(--gradient-shiny);
+  color: var(--color-bg);
+}

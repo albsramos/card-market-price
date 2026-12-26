@@ -7,6 +7,17 @@ export function keyOf(verdict: Settled): string {
   return verdict.kind === 'identified' ? verdict.cardId : verdict.cardIds.toSorted().join('|');
 }
 
+/** Identifies what a card looks like. Twins share it, whichever one the number says it is. */
+export function pictureKeyOf(verdict: Settled): string {
+  return keyOf(pictureOf(verdict));
+}
+
+/** The answer without what the number added. */
+function pictureOf(verdict: Settled): Settled {
+  if (verdict.kind !== 'identified' || !verdict.twinIds) return verdict;
+  return { kind: 'ambiguous', cardIds: [verdict.cardId, ...verdict.twinIds], areTwins: true };
+}
+
 /** `view` is the stored look that matched. */
 export type Recalled = { verdict: Settled; view: Signature };
 
@@ -16,7 +27,8 @@ export const RECALL = { minSimilarity: 0.9, minLead: 0.04, maxViewsPerCard: 6 };
 
 /**
  * Cards already settled in this session, by how they look. When the camera comes back to one, `recall` returns
- * the earlier answer so the card never enters the identification queue again.
+ * the earlier answer so the card never enters the identification queue again. A twin is only remembered as one of the
+ * pair, because the next card that looks like it may be the other one.
  */
 export class SessionMemory {
   private readonly memories = new Map<string, Memory>();
@@ -25,7 +37,8 @@ export class SessionMemory {
     return this.memories.size;
   }
 
-  remember(verdict: Settled, signature: Signature): void {
+  remember(answer: Settled, signature: Signature): void {
+    const verdict = pictureOf(answer);
     const key = keyOf(verdict);
     const memory = this.memories.get(key) ?? { key, verdict, signatures: [] };
     memory.verdict = verdict;

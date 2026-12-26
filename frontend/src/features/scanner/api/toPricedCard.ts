@@ -32,6 +32,7 @@ export function toPricedCard(dto: CardDto, language: Language): PricedCard {
     number: official ? `${dto.localId}/${official}` : dto.localId,
     setName: dto.set.name,
     imageUrl: dto.image ? `${dto.image}/low.webp` : null,
+    isHolo: isHolo(dto),
     prices: { USD: fromTcgplayer(dto), EUR: fromCardmarket(dto) },
     updatedAt: {
       USD: dto.pricing?.tcgplayer?.updated ?? null,
@@ -59,6 +60,12 @@ function cardmarketUrl(dto: CardDto, language: Language): string {
 
 /** 1st Edition copies sell for several times more, and the app only prices the common Unlimited ones. */
 const isFirstEdition = (printing: string) => printing.startsWith('1st-edition');
+
+/** Foil is a separate card in old sets and a separate printing in new ones, so any plain printing rules it out. */
+function isHolo(dto: CardDto): boolean {
+  const regular = tcgplayerPrintings(dto).filter(([key]) => !key.startsWith('reverse'));
+  return regular.length > 0 && regular.every(([key]) => key.endsWith('holofoil'));
+}
 
 const searchText = (dto: CardDto) => `${dto.name} ${dto.localId} ${dto.set.name}`;
 

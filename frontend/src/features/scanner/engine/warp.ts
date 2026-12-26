@@ -1,27 +1,35 @@
 import type { Quad } from '../domain/geometry';
 
+export type Region = { left: number; top: number; width: number; height: number };
+
 /**
- * Flattens a card: samples the quad as a straight width×height picture. Each output pixel averages a small grid of
+ * Flattens a card: samples the quad as a straight width×height picture, or only a region of it. Each output pixel averages a small grid of
  * source pixels, so shrinking a sharp card doesn't add noise that would change its fingerprint.
  */
-export function warpCard(source: ImageData, quad: Quad, width: number, height: number): Uint8ClampedArray {
+export function warpCard(
+  source: ImageData,
+  quad: Quad,
+  width: number,
+  height: number,
+  region: Region = { left: 0, top: 0, width, height },
+): Uint8ClampedArray {
   const [a, b, c, d, e, f, g, h] = homography(quad, width, height);
-  const out = new Uint8ClampedArray(width * height * 4);
+  const out = new Uint8ClampedArray(region.width * region.height * 4);
   const spanX = Math.hypot(quad[1][0] - quad[0][0], quad[1][1] - quad[0][1]) / width;
   const spanY = Math.hypot(quad[3][0] - quad[0][0], quad[3][1] - quad[0][1]) / height;
   const steps = Math.min(4, Math.max(1, Math.round(Math.max(spanX, spanY))));
   const weight = 1 / (steps * steps);
   const { data, width: sw, height: sh } = source;
 
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  for (let y = 0; y < region.height; y++) {
+    for (let x = 0; x < region.width; x++) {
       let red = 0;
       let green = 0;
       let blue = 0;
       for (let j = 0; j < steps; j++) {
         for (let i = 0; i < steps; i++) {
-          const u = x + (i + 0.5) / steps;
-          const v = y + (j + 0.5) / steps;
+          const u = region.left + x + (i + 0.5) / steps;
+          const v = region.top + y + (j + 0.5) / steps;
           const w = g * u + h * v + 1;
           const sx = Math.min(sw - 1.001, Math.max(0, (a * u + b * v + c) / w - 0.5));
           const sy = Math.min(sh - 1.001, Math.max(0, (d * u + e * v + f) / w - 0.5));
@@ -40,7 +48,7 @@ export function warpCard(source: ImageData, quad: Quad, width: number, height: n
           blue += data[at + 2]! * w00 + data[at + 6]! * w10 + data[below + 2]! * w01 + data[below + 6]! * w11;
         }
       }
-      const o = (y * width + x) * 4;
+      const o = (y * region.width + x) * 4;
       out[o] = red * weight;
       out[o + 1] = green * weight;
       out[o + 2] = blue * weight;

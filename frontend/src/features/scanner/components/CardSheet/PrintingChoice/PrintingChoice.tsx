@@ -1,4 +1,5 @@
 import { formatPrice, headlinePrice, pricedCurrency, type Currency, type PricedCard } from '../../../domain/price';
+import { CardTags } from '../../CardTags/CardTags';
 import styles from './PrintingChoice.module.css';
 
 type PrintingChoiceProps = {
@@ -23,9 +24,9 @@ export function PrintingChoice({ cards, isGuess = false, currency, onChoose }: P
           <li key={card.id}>
             <button type="button" className={styles.option} onClick={() => onChoose(card.id)}>
               {card.imageUrl && <img className={styles.image} src={card.imageUrl} crossOrigin="anonymous" alt="" />}
-              <span>
-                {card.name} {card.number}
-                <span className={styles.set}>{card.setName}</span>
+              <span className={styles.name}>
+                {card.name}
+                <CardTags card={card} isLanguageShown={false} />
               </span>
               <strong className={styles.price}>{priceOf(card, currency)}</strong>
             </button>

@@ -1,7 +1,7 @@
 import { usePricedCards } from '../../api/pricedCard';
-import { LANGUAGES } from '../../domain/language';
 import { pricedCurrency, type Currency } from '../../domain/price';
 import type { Finding } from '../../domain/scanLog';
+import { CardTags } from '../CardTags/CardTags';
 import styles from './CardSheet.module.css';
 import { ConditionTable } from './ConditionTable/ConditionTable';
 import { PriceTable } from './PriceTable/PriceTable';
@@ -33,11 +33,9 @@ export function CardSheet({ cardIds, kind, currency, onChoose, onClose }: CardSh
         <>
           <header className={styles.header}>
             {card.imageUrl && <img className={styles.image} src={card.imageUrl} crossOrigin="anonymous" alt="" />}
-            <div>
+            <div className={styles.title}>
               <h2 className={styles.name}>{card.name}</h2>
-              <p className={styles.set}>
-                {LANGUAGES[card.language].name} · {card.setName} · {card.number}
-              </p>
+              <CardTags card={card} />
             </div>
           </header>
           <ConditionTable card={card} currency={pricedCurrency(card, currency)} />

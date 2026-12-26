@@ -43,6 +43,17 @@ describe('toPricedCard', () => {
     expect(toPricedCard({ ...mewtwo, pricing: null }, 'pt').shopUrls.EUR).toContain('Search?searchString=Mewtwo&language=8');
   });
 
+  it('calls a card holo only when its regular printing is foil', () => {
+    const isHolo = (...printings: string[]) =>
+      toPricedCard({ ...mewtwo, pricing: { tcgplayer: Object.fromEntries(printings.map((key) => [key, {}])) } }, 'en').isHolo;
+    // Jungle Vileplume 15 and 31, Delcatty, a card with a normal and a reverse version, one nobody prices.
+    expect(isHolo('1st-edition-holofoil', 'unlimited-holofoil')).toBe(true);
+    expect(isHolo('1st-edition', 'unlimited')).toBe(false);
+    expect(isHolo('holofoil', 'reverse-holofoil')).toBe(true);
+    expect(isHolo('normal', 'reverse-holofoil')).toBe(false);
+    expect(isHolo()).toBe(false);
+  });
+
   it('treats zero as missing', () => {
     const card = toPricedCard({ ...mewtwo, pricing: { cardmarket: { low: 250, trend: 2005.01, 'trend-holo': 0 } } }, 'en');
     expect(card.prices.EUR).toEqual([{ printing: 'Standard', low: 250, market: 2005.01, high: null }]);

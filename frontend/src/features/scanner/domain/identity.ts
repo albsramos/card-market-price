@@ -15,8 +15,10 @@ export type Verdict =
   | { kind: 'unlisted'; language: Language }
   /** Seems to be in another language than the one being scanned. Its price would be wrong, so none is shown. */
   | { kind: 'otherLanguage'; script: Script }
-  | { kind: 'identified'; cardId: string }
-  | { kind: 'ambiguous'; cardIds: string[] }
+  /** `twinIds` are the versions that its printed number ruled out. */
+  | { kind: 'identified'; cardId: string; twinIds?: string[] }
+  /** Twins look the same but have different numbers, so reading the number can still settle it. */
+  | { kind: 'ambiguous'; cardIds: string[]; areTwins?: boolean }
   /** Best guesses, most likely first. The user confirms before any price is shown. */
   | { kind: 'suggested'; cardIds: string[] };
 
@@ -38,6 +40,10 @@ export const IDENTITY = {
   maxSuggestions: 3,
   /** Reads that must look like another language before saying so. Blurry frames get it wrong about 1 time in 10. */
   readsToDoubtLanguage: 3,
+  /** Lead in log probability that settles which number is printed, summed over the reads of a card. No read adds more. */
+  numberLead: 12,
+  /** Reads below this don't look like either number: glare, a finger, or too blurry. */
+  minNumberFit: -3,
 };
 
 export type Settled = Extract<Verdict, { kind: 'identified' | 'ambiguous' | 'suggested' }>;
@@ -82,7 +88,21 @@ export function decide(reads: Candidate[][]): Verdict {
     .map((c) => [c.cardId, ...(c.twinIds ?? [])])
     .find((group) => group.includes(verdict.cardId))!
     .sort((a, b) => scoreOf(b) - scoreOf(a));
-  return cardIds.length > 1 ? { kind: 'ambiguous', cardIds } : verdict;
+  return cardIds.length > 1 ? { kind: 'ambiguous', cardIds, areTwins: true } : verdict;
+}
+
+/** How well a printed number fits each twin, as log probabilities by card id. */
+export type NumberRead = Record<string, number>;
+
+/** What the number reads of one card add up to: the twins, likeliest first, and whether that settles it. */
+export function decideByNumber(cardIds: string[], reads: NumberRead[]): { cardIds: string[]; isSure: boolean } {
+  const totalOf = (cardId: string) =>
+    reads.reduce((sum, read) => {
+      const lead = read[cardId]! - Math.max(...Object.values(read));
+      return sum + Math.max(lead, -IDENTITY.numberLead);
+    }, 0);
+  const ranked = cardIds.toSorted((a, b) => totalOf(b) - totalOf(a));
+  return { cardIds: ranked, isSure: totalOf(ranked[0]!) - totalOf(ranked[1]!) >= IDENTITY.numberLead };
 }
 
 /** The first of each pair, in a fixed order, so that two reads agree whichever twin came first. */

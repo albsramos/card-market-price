@@ -28,6 +28,7 @@ Any other static https host works too. The service worker adds the headers that 
 - **License.** `card-corners.onnx` is
   [duclvQ/tcg-card-detector](https://huggingface.co/duclvQ/tcg-card-detector), AGPL-3.0. Publishing the app means
   sharing its source under the same terms, buying an Ultralytics license, or replacing the model.
+  `card-number.onnx` was trained for this app by `tools/train_number_reader.py`.
   `card-features.onnx` is a quantized [DINOv2-small](https://huggingface.co/facebook/dinov2-small), Apache-2.0.
 
 How recognition works, and how it was measured: [docs/recognition.md](docs/recognition.md).

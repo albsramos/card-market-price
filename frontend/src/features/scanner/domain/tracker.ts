@@ -1,8 +1,19 @@
 import { areaOf, boxOf, centerOf, coverage, distance, isInsideFrame, lerpQuad, type Quad } from './geometry';
-import { cardIdsOf, decideFor, IDENTITY, isPartlyListed, isSettled, type Candidate, type Read, type Verdict } from './identity';
+import {
+  cardIdsOf,
+  decideByNumber,
+  decideFor,
+  IDENTITY,
+  isPartlyListed,
+  isSettled,
+  type Candidate,
+  type NumberRead,
+  type Read,
+  type Verdict,
+} from './identity';
 import { LANGUAGES } from './language';
 import { ScanLog } from './scanLog';
-import { keyOf, SessionMemory } from './sessionMemory';
+import { keyOf, pictureKeyOf, SessionMemory } from './sessionMemory';
 import { similarity, type Signature } from './signature';
 
 export type Detection = { quad: Quad; signature: Signature; sharpness: number };
@@ -23,6 +34,9 @@ export type Track = {
   /** The memory was wrong about this card once, so it is not asked again. */
   isMemoryWrong: boolean;
   reads: Candidate[][];
+  /** What reading the printed number said, for a card with a twin. */
+  numberReads: NumberRead[];
+  numberTries: number;
   lastSeenAt: number;
   /** Earliest time this card may be read again after reads that gave nothing. */
   retryAt: number;
@@ -52,6 +66,8 @@ export const TRACKING = {
   /** Long enough to hide a single missed frame, short enough that labels don't hang in the air after a pan. */
   showUnseenMs: 250,
   unsureRetryMs: 1000,
+  /** Looks at a printed number before slowing down. The hand moves, so nearly every frame shows it a bit differently. */
+  quickNumberTries: 24,
   smoothing: 0.6,
   minSharpness: 12,
   minCardWidth: 48,
@@ -116,10 +132,13 @@ export class Tracker {
     const reach = Math.hypot(...middle);
     const priority = (track: Track) =>
       Math.log2(track.sharpness + 1) / 8 + 1 - distance(centerOf(track.quad), middle) / reach;
-    return [...this.waiting(frame), ...this.unprovenCopies(frame)]
-      .filter((track) => track.sharpness >= TRACKING.minSharpness && frame.now >= track.retryAt)
-      .sort((a, b) => priority(b) - priority(a))
-      .slice(0, limit);
+    const isReady = (track: Track) => track.sharpness >= TRACKING.minSharpness && frame.now >= track.retryAt;
+    const byPriority = (tracks: Track[]) => tracks.filter(isReady).sort((a, b) => priority(b) - priority(a));
+    // Cards without any answer go before numbers.
+    return [
+      ...byPriority([...this.waiting(frame), ...this.unprovenCopies(frame)]),
+      ...byPriority(this.unreadNumbers(frame)),
+    ].slice(0, limit);
   }
 
   /** Every visible card without an answer yet, including ones too blurry to read. */
@@ -135,7 +154,7 @@ export class Tracker {
 
   /**
    * A remembered card that shows up next to another one with the same answer. It's either a real second copy or a
-   * card that only resembles the first, so it gets read once to find out.
+   * card that only resembles the first, so it gets read once to find out. So does a remembered twin, before its number.
    */
   private unprovenCopies(frame: Frame): Track[] {
     const seen = this.visible.filter((track) => track.lastSeenAt === frame.now);
@@ -144,8 +163,37 @@ export class Tracker {
         !track.isRead &&
         isSettled(track.verdict) &&
         isInsideFrame(track.quad, frame.width, frame.height) &&
-        seen.some((other) => other !== track && isSameAnswer(other.verdict, track.verdict)),
+        (areTwins(track.verdict) || seen.some((other) => other !== track && isSameAnswer(other.verdict, track.verdict))),
     );
+  }
+
+  /** Cards whose picture is known, but not which of two versions they are. */
+  private unreadNumbers(frame: Frame): Track[] {
+    return this.visible.filter(
+      (track) =>
+        isNumberWanted(track) &&
+        track.lastSeenAt === frame.now &&
+        isInsideFrame(track.quad, frame.width, frame.height),
+    );
+  }
+
+  /** Records what a frame said about a card's printed number. Until that settles it, the likelier twin goes first. */
+  addNumberRead(trackId: number, read: NumberRead, now: number): void {
+    this.list = this.list.map((track) => {
+      if (track.id !== trackId || !isNumberWanted(track) || track.verdict.kind !== 'ambiguous') return track;
+      const numberTries = track.numberTries + 1;
+      const next = { ...track, numberTries, retryAt: now + (numberTries < TRACKING.quickNumberTries ? 0 : TRACKING.unsureRetryMs) };
+      // The same still picture read twice says nothing new.
+      const isRepeat = Object.entries(track.numberReads.at(-1) ?? { '': 0 }).every(([id, fit]) => fit === read[id]);
+      if (isRepeat || Math.max(...Object.values(read)) < IDENTITY.minNumberFit) return next;
+      const numberReads = [...track.numberReads, read];
+      const { cardIds, isSure } = decideByNumber(track.verdict.cardIds, numberReads);
+      const [cardId, ...twinIds] = cardIds;
+      const verdict: Verdict = isSure
+        ? { kind: 'identified', cardId: cardId!, twinIds }
+        : { kind: 'ambiguous', cardIds, areTwins: true };
+      return { ...next, numberReads, verdict };
+    });
   }
 
   /** Records what one frame said about a card. Ignored if that card left the view or was replaced meanwhile. */
@@ -187,6 +235,12 @@ export class Tracker {
     // With several copies the answer is about one of them. The others may be the other version.
     const isLastCopy = this.log.resolve(key, cardId);
     if (!isLastCopy) return;
+    const same = this.list.filter((track) => isSettled(track.verdict) && keyOf(track.verdict) === key);
+    if (same.some((track) => areTwins(track.verdict))) {
+      // The next card that looks like this may be the other version, so only the card in view gets the answer.
+      if (same.length === 1) this.list = this.list.map((track) => (track === same[0] ? pickTwin(track, cardId) : track));
+      return;
+    }
     this.memory.resolve(key, cardId);
     this.list = this.list.map((track) =>
       isSettled(track.verdict) && keyOf(track.verdict) === key
@@ -250,6 +304,8 @@ export class Tracker {
       isRead: false,
       isMemoryWrong: false,
       reads: [],
+      numberReads: [],
+      numberTries: 0,
       lastSeenAt: now,
       retryAt: 0,
       failedReads: 0,
@@ -272,7 +328,7 @@ export class Tracker {
       return recalled ? { ...next, verdict: recalled.verdict, anchor: recalled.view } : next;
     }
     // Now looks like another card we know: the earlier label was a mistake.
-    if (recalled && keyOf(recalled.verdict) !== keyOf(next.verdict)) return this.start(detection, now);
+    if (recalled && pictureKeyOf(recalled.verdict) !== pictureKeyOf(next.verdict)) return this.start(detection, now);
 
     const isClearView =
       detection.sharpness >= TRACKING.minSharpness &&
@@ -287,8 +343,24 @@ function isClosed(verdict: Verdict): boolean {
   return verdict.kind === 'unlisted' || verdict.kind === 'otherLanguage';
 }
 
+/** Twins count as the same: they can only be told apart by their number. */
 function isSameAnswer(a: Verdict, b: Verdict): boolean {
-  return isSettled(a) && isSettled(b) && keyOf(a) === keyOf(b);
+  return isSettled(a) && isSettled(b) && pictureKeyOf(a) === pictureKeyOf(b);
+}
+
+function areTwins(verdict: Verdict): boolean {
+  return verdict.kind === 'ambiguous' && verdict.areTwins === true;
+}
+
+/** The picture has been read from this very card, but not yet the number. */
+export function isNumberWanted(track: Track): boolean {
+  return track.isRead && areTwins(track.verdict);
+}
+
+function pickTwin(track: Track, cardId: string): Track {
+  if (track.verdict.kind !== 'ambiguous') return track;
+  const twinIds = track.verdict.cardIds.filter((id) => id !== cardId);
+  return { ...track, verdict: { kind: 'identified', cardId, twinIds } };
 }
 
 function looksLike(track: Track, detection: Detection): boolean {
