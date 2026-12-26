@@ -1,3 +1,4 @@
+import { moveQuad, type Affine } from './affine';
 import { areaOf, boxOf, centerOf, coverage, distance, isInsideFrame, lerpQuad, type Quad } from './geometry';
 import {
   cardIdsOf,
@@ -77,7 +78,13 @@ export const TRACKING = {
 /** How a card looked to the camera. */
 export type View = { thumbnail: Thumbnail; sharpness: number };
 
-type Frame = { width: number; height: number; now: number };
+type Frame = {
+  width: number;
+  height: number;
+  now: number;
+  /** How the view moved since the last update, if known. */
+  motion?: Affine;
+};
 
 /**
  * Follows physical cards from frame to frame and decides which still need identifying. A card is read until its
@@ -100,6 +107,9 @@ export class Tracker {
   }
 
   update(detections: Detection[], frame: Frame): void {
+    const { motion } = frame;
+    // Where the cards should be by now. Smoothing then only removes jitter and doesn't make the marks trail behind.
+    if (motion) this.list = this.list.map((track) => ({ ...track, quad: moveQuad(track.quad, motion) }));
     const free = new Set(detections);
     const pairs = this.list
       .flatMap((track) => detections.map((detection) => ({ track, detection, cost: jump(track, detection) })))

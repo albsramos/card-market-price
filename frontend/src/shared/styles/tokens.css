@@ -11,8 +11,10 @@
   --color-accent-text: #ffffff;
   --color-choice: #ffc04d;
   --color-choice-quiet: rgb(255 192 77 / 16%);
-  --color-outline: rgb(255 255 255 / 85%);
-  --color-outline-idle: rgb(255 255 255 / 35%);
+  /* Lighter than the accent: it has to stand out on any camera picture. */
+  --color-scan: #7fa6ff;
+  --color-scan-glow: #2b5cff;
+  --color-outline-idle: rgb(255 255 255 / 55%);
   --color-border: #2a3037;
   --color-tag: #262c33;
   --gradient-shimmer: linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 22%) 50%, transparent 80%);

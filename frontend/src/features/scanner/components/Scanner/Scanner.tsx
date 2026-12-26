@@ -8,7 +8,7 @@ import { CardSheet } from '../CardSheet/CardSheet';
 import { ScanResults } from '../ScanResults/ScanResults';
 import { CARD_LANGUAGES, PRICE_SOURCES } from '../switchOptions';
 import { CardLabel } from './CardLabel/CardLabel';
-import { CardOutlines } from './CardOutlines/CardOutlines';
+import { CardCorners } from './CardCorners/CardCorners';
 import { CardWall } from './CardWall/CardWall';
 import styles from './Scanner.module.css';
 import { ReadingPanel } from './ReadingPanel/ReadingPanel';
@@ -51,12 +51,12 @@ export function Scanner() {
       <div className={styles.stage} style={{ '--ratio': frame.width / frame.height } as CSSProperties}>
         <video ref={scanner.attachVideo} className={styles.video} playsInline muted />
         {phase === 'scanning' && (
-          <>
-            <CardOutlines cards={cards} frame={frame} />
+          <div ref={scanner.attachOverlay} className={styles.overlay}>
+            <CardCorners cards={cards} frame={frame} />
             {cards.map((card) => (
               <CardLabel key={card.trackId} card={card} frame={frame} preferredCurrency={currency} onSelect={setSelection} />
             ))}
-          </>
+          </div>
         )}
       </div>
       {phase === 'scanning' && (

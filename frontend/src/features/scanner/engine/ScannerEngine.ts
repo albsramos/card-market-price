@@ -1,9 +1,11 @@
+import { andThen, STILL } from '../domain/affine';
 import type { Quad } from '../domain/geometry';
 import type { Verdict } from '../domain/identity';
 import type { Language } from '../domain/language';
 import type { Signature } from '../domain/signature';
 import type { Finding } from '../domain/scanLog';
 import { isNumberWanted, Tracker, type View } from '../domain/tracker';
+import { CameraMotion } from './CameraMotion';
 import { describeCameraError, openCamera } from './camera';
 import type { DetectReply, DetectRequest, IdentifyReply, IdentifyRequest } from './messages';
 import { framesOf, type RecordedFrame } from './recording';
@@ -41,6 +43,11 @@ const READS_PER_FRAME = 3;
 /** A recording waits for its reads, so every card in the frame can have one. */
 const READS_PER_RECORDED_FRAME = 12;
 
+/** Most of the time that may go to following the camera between answers of the card finder. */
+const FOLLOWING_SHARE = 0.25;
+/** About one skipped frame. Longer, and the marks visibly come off the cards. */
+const MAX_FOLLOWING_PAUSE_MS = 50;
+
 /**
  * Runs the camera loop outside React. Each frame goes to the detector worker; when the identifier worker is free,
  * the same frame goes on to it with the best cards still waiting. There is no backlog of old frames: what to read
@@ -55,6 +62,15 @@ export class ScannerEngine {
   private detector: Worker | null = null;
   private identifier: Worker | null = null;
   private isIdentifierBusy = true;
+  private isDetectorBusy = false;
+  private overlay: HTMLElement | null = null;
+  private readonly camera = new CameraMotion();
+  /** How the view moved since the frame the card finder has, and between that frame and the one it had before. */
+  private motionSinceSent = STILL;
+  private motionBeforeSent = STILL;
+  /** The same since the frame that the cards on screen were found in. */
+  private motionSinceShown = STILL;
+  private nextLookAt = 0;
   private isDetectorReady = false;
   private language: Language = 'en';
   private readonly signaturesSent = new Map<number, Signature>();
@@ -77,6 +93,14 @@ export class ScannerEngine {
     return () => {
       this.release();
       this.video = null;
+    };
+  };
+
+  /** Callback ref for the layer with the marks and labels, which moves with the camera. */
+  readonly attachOverlay = (overlay: HTMLElement | null) => {
+    this.overlay = overlay;
+    return () => {
+      this.overlay = null;
     };
   };
 
@@ -152,6 +176,12 @@ export class ScannerEngine {
     this.identifier = null;
     this.isIdentifierBusy = true;
     this.isDetectorReady = false;
+    this.isDetectorBusy = false;
+    this.camera.reset();
+    this.motionSinceSent = STILL;
+    this.motionBeforeSent = STILL;
+    this.motionSinceShown = STILL;
+    this.nextLookAt = 0;
     this.signaturesSent.clear();
     void this.recording?.return(undefined);
     this.recording = null;
@@ -177,12 +207,13 @@ export class ScannerEngine {
         return;
       }
       this.set({ phase: 'scanning' });
-      this.requestFrame();
+      this.followVideo();
       return;
     }
 
+    this.isDetectorBusy = false;
     const now = this.recording ? this.recordedAt : performance.now();
-    const frame = { width: reply.frame.width, height: reply.frame.height, now };
+    const frame = { width: reply.frame.width, height: reply.frame.height, now, motion: this.recording ? undefined : this.motionBeforeSent };
     this.tracker.update(reply.detections, frame);
     const limit = this.recording ? READS_PER_RECORDED_FRAME : READS_PER_FRAME;
     const queue = this.isIdentifierBusy ? [] : this.tracker.queue(frame, limit);
@@ -204,8 +235,9 @@ export class ScannerEngine {
       reply.frame.close();
     }
     this.publish(frame);
-    if (!this.recording) this.requestFrame();
-    else if (!this.isIdentifierBusy) this.requestRecordedFrame();
+    this.motionSinceShown = this.motionSinceSent;
+    this.moveOverlay(frame);
+    if (this.recording && !this.isIdentifierBusy) this.requestRecordedFrame();
   }
 
   private onIdentifyReply(reply: IdentifyReply): void {
@@ -226,18 +258,51 @@ export class ScannerEngine {
     if (this.recording) this.requestRecordedFrame();
   }
 
-  private requestFrame(): void {
-    const video = this.video;
-    if (!video || !this.detector) return;
-    const grab = async () => {
-      if (!this.detector) return;
-      const frame = await createImageBitmap(video);
-      const request: DetectRequest = { type: 'detect', frame };
-      if (this.detector) this.detector.postMessage(request, [frame]);
-      else frame.close();
+  /**
+   * Runs for every video frame until the scan ends. The card finder takes several frames to answer, so the marks move
+   * with the camera meanwhile. Otherwise they would show where the cards were, not where they are.
+   */
+  private followVideo(): void {
+    const { video, detector } = this;
+    if (!video || !detector) return;
+    const follow = () => {
+      // Another scan has its own loop.
+      if (detector !== this.detector) return;
+      const startedAt = performance.now();
+      if (this.isDetectorBusy && startedAt < this.nextLookAt) return this.followVideo();
+      const motion = this.camera.next(video);
+      // On a slow phone this skips frames, so that finding cards keeps most of the time.
+      const pause = (performance.now() - startedAt) / FOLLOWING_SHARE;
+      this.nextLookAt = startedAt + Math.min(pause, MAX_FOLLOWING_PAUSE_MS);
+      this.motionSinceSent = andThen(this.motionSinceSent, motion);
+      this.motionSinceShown = andThen(this.motionSinceShown, motion);
+      this.moveOverlay({ width: video.videoWidth, height: video.videoHeight });
+      if (!this.isDetectorBusy) {
+        this.motionBeforeSent = this.motionSinceSent;
+        this.motionSinceSent = STILL;
+        this.isDetectorBusy = true;
+        void this.sendFrame(video, detector);
+      }
+      this.followVideo();
     };
-    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(() => void grab());
-    else requestAnimationFrame(() => void grab());
+    if ('requestVideoFrameCallback' in video) video.requestVideoFrameCallback(follow);
+    else requestAnimationFrame(follow);
+  }
+
+  private async sendFrame(video: HTMLVideoElement, detector: Worker): Promise<void> {
+    const frame = await createImageBitmap(video);
+    const request: DetectRequest = { type: 'detect', frame };
+    if (detector === this.detector) detector.postMessage(request, [frame]);
+    else frame.close();
+  }
+
+  /** Straight to the element: drawing the page again for every video frame would be too slow. */
+  private moveOverlay({ width, height }: { width: number; height: number }): void {
+    if (!this.overlay) return;
+    const [a, b, c, d, e, f] = this.motionSinceShown;
+    // Percentages of the layer's own size, which covers exactly one frame.
+    const shift = `translate(${(e / width) * 100}%, ${(f / height) * 100}%)`;
+    this.overlay.style.transform = `${shift} matrix(${a}, ${b}, ${c}, ${d}, 0, 0)`;
   }
 
   /** Asks for the next frame once both workers are done with the last one. */

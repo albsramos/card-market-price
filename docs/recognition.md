@@ -62,6 +62,18 @@ an English price after one frame, so choosing the right language matters.
 - **Japanese and Chinese** matches are only suggested, because about 70% of those cards have no picture to compare
   with. A missing card matched some other card in 13% of tests, and no score cutoff separates the two.
 
+## Marks that stay on the card
+
+The card finder answers a few times per second, about a picture that is old by then. `CameraMotion` compares a 90×160 copy
+of every video frame with the one before (Lucas-Kanade, `alignPictures.ts`), and the engine moves the whole layer of marks
+and labels by the result. When an answer arrives, the tracked corners are first moved to where they should be, so smoothing
+doesn't make them trail.
+
+Measured on real footage, for cards fully in view and an answer every 167 ms: corners were off by 22% of a card's width when
+left where they were found, and by 1.7% with this, which is mostly jitter of the card finder. It assumes the cards lie still.
+A card moved by hand is only corrected at the next answer. Cards cut off by the edge of the screen fit less well, because the
+finder guesses their hidden corners.
+
 ## Twins
 
 In old sets the holo and the plain card share a picture and differ in number and price. These pairs are listed in

@@ -8,6 +8,7 @@ export function useScanner() {
   return {
     ...state,
     attachVideo: engine.attach,
+    attachOverlay: engine.attachOverlay,
     start: (language: Language) => void engine.start(language),
     startRecording: (language: Language, file: File) => engine.startRecording(language, file),
     setLanguage: (language: Language) => engine.setLanguage(language),

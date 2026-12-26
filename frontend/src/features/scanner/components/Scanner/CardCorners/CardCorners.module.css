@@ -1,0 +1,48 @@
+.root {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.card {
+  --mark: var(--color-outline-idle);
+  --light: transparent;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.card[data-state='identified'] {
+  --mark: var(--color-scan);
+  --light: var(--color-scan-glow);
+}
+
+.card[data-state='ambiguous'],
+.card[data-state='suggested'] {
+  --mark: var(--color-choice);
+  --light: var(--color-choice);
+}
+
+.halo,
+.glow,
+.line {
+  stroke: var(--light);
+  stroke-width: calc(var(--stroke) * 8);
+  opacity: 0.18;
+  vector-effect: non-scaling-stroke;
+  transition: stroke 200ms ease-out;
+}
+
+.glow {
+  stroke-width: calc(var(--stroke) * 4);
+  opacity: 0.4;
+}
+
+.line {
+  stroke: var(--mark);
+  stroke-width: calc(var(--stroke) * 1.5);
+  opacity: 1;
+}
