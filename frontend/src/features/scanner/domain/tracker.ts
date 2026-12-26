@@ -1,5 +1,6 @@
 import { areaOf, boxOf, centerOf, coverage, distance, isInsideFrame, lerpQuad, type Quad } from './geometry';
-import { decide, IDENTITY, type Candidate, type Verdict } from './identity';
+import { cardIdsOf, decideFor, IDENTITY, isPartlyListed, isSettled, type Candidate, type Read, type Verdict } from './identity';
+import { LANGUAGES } from './language';
 import { ScanLog } from './scanLog';
 import { keyOf, SessionMemory } from './sessionMemory';
 import { similarity, type Signature } from './signature';
@@ -8,7 +9,10 @@ export type Detection = { quad: Quad; signature: Signature; sharpness: number };
 
 export type Track = {
   id: number;
+  /** Smoothed, for drawing. */
   quad: Quad;
+  /** Exactly where the card is in the latest frame, for reading it. */
+  exactQuad: Quad;
   signature: Signature;
   /** How the card looked when tracking began, or when it was identified. Never updated, so a label can't drift. */
   anchor: Signature;
@@ -23,6 +27,8 @@ export type Track = {
   /** Earliest time this card may be read again after reads that gave nothing. */
   retryAt: number;
   failedReads: number;
+  /** Reads that looked like another language, minus those that didn't. */
+  languageDoubts: number;
   /** Frames in a row where the picture no longer looked like this card. */
   strangeFrames: number;
 };
@@ -40,6 +46,8 @@ export const TRACKING = {
   strangeFramesAllowed: 1,
   /** Cards side by side barely overlap, even on a tilted page. More than this is the same card found twice. */
   maxCopyOverlap: 0.2,
+  /** Different cards may lie partly on top of each other. */
+  maxCardOverlap: 0.6,
   keepUnseenMs: 600,
   /** Long enough to hide a single missed frame, short enough that labels don't hang in the air after a pan. */
   showUnseenMs: 250,
@@ -134,25 +142,39 @@ export class Tracker {
     return seen.filter(
       (track) =>
         !track.isRead &&
-        track.verdict.kind === 'identified' &&
+        isSettled(track.verdict) &&
         isInsideFrame(track.quad, frame.width, frame.height) &&
         seen.some((other) => other !== track && isSameAnswer(other.verdict, track.verdict)),
     );
   }
 
   /** Records what one frame said about a card. Ignored if that card left the view or was replaced meanwhile. */
-  addRead(trackId: number, candidates: Candidate[], signature: Signature, now: number): void {
+  addRead(trackId: number, read: Read, signature: Signature, now: number): void {
+    const { language, looksLike, candidates } = read;
     this.list = this.list.map((track) => {
-      if (track.id !== trackId || track.isRead) return track;
-      if (track.verdict.kind === 'identified') return this.checkCopy(track, track.verdict.cardId, candidates, now);
+      if (track.id !== trackId || track.isRead || isClosed(track.verdict)) return track;
+      if (isSettled(track.verdict)) return this.checkCopy(track, cardIdsOf(track.verdict), candidates, now);
+      if (looksLike && looksLike !== LANGUAGES[language].script) {
+        const languageDoubts = track.languageDoubts + 1;
+        const isOther = languageDoubts >= IDENTITY.readsToDoubtLanguage;
+        const verdict: Verdict = isOther ? { kind: 'otherLanguage', script: looksLike } : track.verdict;
+        return { ...track, verdict, languageDoubts };
+      }
+      // One frame that fits doesn't undo several that looked like another language.
+      if (track.languageDoubts > 1) return { ...track, languageDoubts: track.languageDoubts - 1 };
       if ((candidates[0]?.score ?? 0) < IDENTITY.minScore) {
         const failedReads = track.failedReads + 1;
-        return { ...track, failedReads, retryAt: now + Math.min(250 * 2 ** failedReads, 4000) };
+        const isUnlisted = isPartlyListed(language) && failedReads >= IDENTITY.readsToUnlist;
+        const verdict: Verdict = isUnlisted ? { kind: 'unlisted', language } : track.verdict;
+        return { ...track, verdict, failedReads, retryAt: now + Math.min(125 * 2 ** failedReads, 4000) };
       }
       const reads = [...track.reads, candidates].slice(-IDENTITY.maxReads);
-      const verdict = decide(reads);
-      if (verdict.kind === 'undecided') {
+      const verdict = decideFor(language, reads);
+      if (!isSettled(verdict)) {
         // Several looks and still unsure: let other cards go first.
+        if (isPartlyListed(language) && reads.length >= IDENTITY.maxReads) {
+          return { ...track, reads, verdict: { kind: 'unlisted', language } };
+        }
         return { ...track, reads, retryAt: reads.length >= IDENTITY.maxReads ? now + TRACKING.unsureRetryMs : 0 };
       }
       this.memory.remember(verdict, signature);
@@ -162,12 +184,23 @@ export class Tracker {
 
   /** The user picked the right printing for a finding. */
   resolve(key: string, cardId: string): void {
+    // With several copies the answer is about one of them. The others may be the other version.
+    const isLastCopy = this.log.resolve(key, cardId);
+    if (!isLastCopy) return;
     this.memory.resolve(key, cardId);
-    this.log.resolve(key, cardId);
     this.list = this.list.map((track) =>
-      track.verdict.kind !== 'undecided' && keyOf(track.verdict) === key
+      isSettled(track.verdict) && keyOf(track.verdict) === key
         ? { ...track, verdict: { kind: 'identified', cardId } }
         : track,
+    );
+  }
+
+  /** Another language was chosen: whatever has no answer yet is read again from scratch. */
+  retryUnsettled(): void {
+    this.list = this.list.map((track) =>
+      isSettled(track.verdict)
+        ? track
+        : { ...track, verdict: { kind: 'undecided' }, reads: [], retryAt: 0, failedReads: 0, languageDoubts: 0 },
     );
   }
 
@@ -177,24 +210,31 @@ export class Tracker {
     this.log.clear();
   }
 
-  /** Logs the settled cards of the latest frame. One card tracked twice for a moment must not count as two. */
-  private record(): void {
+  /**
+   * Logs the settled cards of the latest frame. One card tracked twice for a moment must not count as two. Runs after
+   * every frame, and once more when a scan ends, for reads that came after the last frame.
+   */
+  record(): void {
     const latest = Math.max(...this.list.map((track) => track.lastSeenAt));
     const separate: Track[] = [];
-    for (const track of this.visible) {
-      const isRepeat = separate.some(
-        (other) => coverage(boxOf(other.quad), boxOf(track.quad)) > TRACKING.maxCopyOverlap,
-      );
+    // A card that was read still counts while it slides out of view.
+    const present = this.list.filter((track) => track.strangeFrames === 0 || track.isRead);
+    for (const track of present) {
+      if (!isSettled(track.verdict)) continue;
+      const isRepeat = separate.some((other) => {
+        const limit = isSameAnswer(other.verdict, track.verdict) ? TRACKING.maxCopyOverlap : TRACKING.maxCardOverlap;
+        return coverage(boxOf(other.quad), boxOf(track.quad)) > limit;
+      });
       const isUnproven = !track.isRead && separate.some((other) => isSameAnswer(other.verdict, track.verdict));
       if (track.lastSeenAt === latest && !isRepeat && !isUnproven) separate.push(track);
     }
-    this.log.add(separate.flatMap((track) => (track.verdict.kind === 'undecided' ? [] : track.verdict)));
+    this.log.add(separate.flatMap((track) => (isSettled(track.verdict) ? track.verdict : [])));
   }
 
-  private checkCopy(track: Track, cardId: string, candidates: Candidate[], now: number): Track {
+  private checkCopy(track: Track, cardIds: string[], candidates: Candidate[], now: number): Track {
     const [best] = candidates;
     if (!best || best.score < IDENTITY.minScore) return { ...track, retryAt: now + TRACKING.unsureRetryMs };
-    if (best.cardId === cardId) return { ...track, isRead: true };
+    if (cardIds.includes(best.cardId)) return { ...track, isRead: true };
     return { ...track, verdict: { kind: 'undecided' }, reads: [candidates], anchor: track.signature, isMemoryWrong: true };
   }
 
@@ -205,6 +245,7 @@ export class Tracker {
       // A remembered card is held to its stored look. This first glimpse may be a blur that fits several cards.
       anchor: recalled?.view ?? detection.signature,
       id: this.nextId++,
+      exactQuad: detection.quad,
       verdict: recalled?.verdict ?? { kind: 'undecided' },
       isRead: false,
       isMemoryWrong: false,
@@ -212,6 +253,7 @@ export class Tracker {
       lastSeenAt: now,
       retryAt: 0,
       failedReads: 0,
+      languageDoubts: 0,
       strangeFrames: 0,
     };
   }
@@ -221,11 +263,11 @@ export class Tracker {
     if (!isSame && track.strangeFrames >= TRACKING.strangeFramesAllowed) return this.start(detection, now);
 
     const quad = lerpQuad(track.quad, detection.quad, TRACKING.smoothing);
-    if (!isSame) return { ...track, quad, lastSeenAt: now, strangeFrames: track.strangeFrames + 1 };
+    if (!isSame) return { ...track, quad, exactQuad: detection.quad, lastSeenAt: now, strangeFrames: track.strangeFrames + 1 };
 
-    const next = { ...track, ...detection, quad, lastSeenAt: now, strangeFrames: 0 };
+    const next = { ...track, ...detection, quad, exactQuad: detection.quad, lastSeenAt: now, strangeFrames: 0 };
     const recalled = track.isRead || track.isMemoryWrong ? null : this.memory.recall(detection.signature);
-    if (next.verdict.kind === 'undecided') {
+    if (!isSettled(next.verdict)) {
       // A clearer look may now match a card seen earlier.
       return recalled ? { ...next, verdict: recalled.verdict, anchor: recalled.view } : next;
     }
@@ -240,8 +282,13 @@ export class Tracker {
   }
 }
 
+/** Has an answer that isn't a card. */
+function isClosed(verdict: Verdict): boolean {
+  return verdict.kind === 'unlisted' || verdict.kind === 'otherLanguage';
+}
+
 function isSameAnswer(a: Verdict, b: Verdict): boolean {
-  return a.kind !== 'undecided' && b.kind !== 'undecided' && keyOf(a) === keyOf(b);
+  return isSettled(a) && isSettled(b) && keyOf(a) === keyOf(b);
 }
 
 function looksLike(track: Track, detection: Detection): boolean {

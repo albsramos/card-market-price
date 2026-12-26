@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headlinePrice, isPrintingSensitive } from '../domain/price';
+import { headlinePrice, headlinePrinting, isPrintingSensitive } from '../domain/price';
 import { toPricedCard, type CardDto } from './toPricedCard';
 
 // Trimmed from the live API, 2026-12-25.
@@ -21,8 +21,13 @@ const mewtwo: CardDto = {
 };
 
 describe('toPricedCard', () => {
+  it('keeps the language in the id of a Japanese card, so choosing it never loads the English one', () => {
+    expect(toPricedCard(mewtwo, 'ja').id).toBe(`ja/${mewtwo.id}`);
+    expect(toPricedCard(mewtwo, 'pt').id).toBe(`pt/${mewtwo.id}`);
+  });
+
   it('puts the plain printing first and uses it for the label', () => {
-    const card = toPricedCard(mewtwo);
+    const card = toPricedCard(mewtwo, 'en');
     expect(card.number).toBe('51/108');
     expect(card.prices.USD.map((p) => p.printing)).toEqual(['Normal', 'Reverse holo']);
     expect(headlinePrice(card, 'USD')).toBe(4.06);
@@ -31,17 +36,24 @@ describe('toPricedCard', () => {
   });
 
   it('links to the product pages, or to a search when there is no product id', () => {
-    expect(toPricedCard(mewtwo).shopUrls).toEqual({
+    expect(toPricedCard(mewtwo, 'en').shopUrls).toEqual({
       USD: 'https://www.tcgplayer.com/product/124064',
-      EUR: 'https://www.cardmarket.com/en/Pokemon/Products?idProduct=293405',
+      EUR: 'https://www.cardmarket.com/en/Pokemon/Products?idProduct=293405&language=1',
     });
-    expect(toPricedCard({ ...mewtwo, pricing: null }).shopUrls.EUR).toContain('Search?searchString=Mewtwo');
+    expect(toPricedCard({ ...mewtwo, pricing: null }, 'pt').shopUrls.EUR).toContain('Search?searchString=Mewtwo&language=8');
   });
 
   it('treats zero as missing', () => {
-    const card = toPricedCard({ ...mewtwo, pricing: { cardmarket: { low: 250, trend: 2005.01, 'trend-holo': 0 } } });
+    const card = toPricedCard({ ...mewtwo, pricing: { cardmarket: { low: 250, trend: 2005.01, 'trend-holo': 0 } } }, 'en');
     expect(card.prices.EUR).toEqual([{ printing: 'Standard', low: 250, market: 2005.01, high: null }]);
     expect(card.prices.USD).toEqual([]);
     expect(headlinePrice(card, 'USD')).toBeNull();
+  });
+
+  it('prices the Unlimited printing of an old card, not the 1st Edition', () => {
+    const tcgplayer = { '1st-edition-holofoil': { marketPrice: 149 }, 'unlimited-holofoil': { marketPrice: 33 } };
+    const card = toPricedCard({ ...mewtwo, pricing: { tcgplayer } }, 'pt');
+    expect(headlinePrice(card, 'USD')).toBe(33);
+    expect(headlinePrinting(card, 'USD')).toBe('Unlimited holo');
   });
 });

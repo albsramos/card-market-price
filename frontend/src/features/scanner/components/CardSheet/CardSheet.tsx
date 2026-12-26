@@ -1,18 +1,25 @@
 import { usePricedCards } from '../../api/pricedCard';
-import type { Currency } from '../../domain/price';
+import { LANGUAGES } from '../../domain/language';
+import { pricedCurrency, type Currency } from '../../domain/price';
+import type { Finding } from '../../domain/scanLog';
 import styles from './CardSheet.module.css';
 import { ConditionTable } from './ConditionTable/ConditionTable';
 import { PriceTable } from './PriceTable/PriceTable';
 import { PrintingChoice } from './PrintingChoice/PrintingChoice';
 
-type CardSheetProps = { cardIds: string[]; currency: Currency; onChoose: (cardId: string) => void; onClose: () => void };
+type CardSheetProps = {
+  cardIds: string[];
+  kind: Finding['kind'];
+  currency: Currency;
+  onChoose: (cardId: string) => void;
+  onClose: () => void;
+};
 
-export function CardSheet({ cardIds, currency, onChoose, onClose }: CardSheetProps) {
-
+export function CardSheet({ cardIds, kind, currency, onChoose, onClose }: CardSheetProps) {
   const results = usePricedCards(cardIds);
   const cards = results.flatMap((result) => result.data ?? []);
   const [card] = cards;
-  const isChoice = cardIds.length > 1;
+  const isChoice = kind !== 'identified';
 
   return (
     <dialog className={styles.root} open aria-label="Card details">
@@ -21,7 +28,7 @@ export function CardSheet({ cardIds, currency, onChoose, onClose }: CardSheetPro
       </button>
       {results.some((result) => result.isError) && <p>Prices could not load. Check your connection.</p>}
       {results.some((result) => result.isPending) && <p>Loading prices…</p>}
-      {isChoice && <PrintingChoice cards={cards} currency={currency} onChoose={onChoose} />}
+      {isChoice && <PrintingChoice cards={cards} isGuess={kind === 'suggested'} currency={currency} onChoose={onChoose} />}
       {!isChoice && card && (
         <>
           <header className={styles.header}>
@@ -29,11 +36,11 @@ export function CardSheet({ cardIds, currency, onChoose, onClose }: CardSheetPro
             <div>
               <h2 className={styles.name}>{card.name}</h2>
               <p className={styles.set}>
-                {card.setName} · {card.number}
+                {LANGUAGES[card.language].name} · {card.setName} · {card.number}
               </p>
             </div>
           </header>
-          <ConditionTable card={card} currency={currency} />
+          <ConditionTable card={card} currency={pricedCurrency(card, currency)} />
           <PriceTable source="TCGplayer" currency="USD" card={card} />
           <PriceTable source="Cardmarket" currency="EUR" card={card} />
           <p className={styles.note}>

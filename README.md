@@ -3,7 +3,7 @@
 Point your phone camera at Pokémon cards and see what they sell for. Finish the scan to get the list: picture, price,
 estimated range by condition, and links to TCGplayer and Cardmarket.
 
-This is a prototype. English cards only.
+This is a prototype. English and Portuguese cards are recognised; Japanese and Chinese ones are suggested to confirm.
 
 ## Run it
 

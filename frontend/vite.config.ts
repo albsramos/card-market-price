@@ -9,10 +9,13 @@ const isolation = {
   'Cross-Origin-Embedder-Policy': 'require-corp',
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  // `make artifact` builds a copy for a page that can't be at the root of its site or reach other ones.
+  base: mode === 'artifact' ? './' : '/',
   plugins: [
     react(),
     VitePWA({
+      disable: mode === 'artifact',
       registerType: 'autoUpdate',
       manifest: {
         name: 'Card Market Price',
@@ -48,4 +51,4 @@ export default defineConfig({
   server: { headers: isolation },
   preview: { headers: isolation },
   test: { environment: 'jsdom', globals: true, setupFiles: ['./src/test/setup.ts'] },
-});
+}));

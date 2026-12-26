@@ -1,10 +1,11 @@
 .root {
-  display: flex;
+  display: inline-flex;
   border: 1px solid var(--color-border);
+  background: var(--color-scrim);
   border-radius: var(--radius-full);
 }
 
-.source {
+.option {
   min-block-size: var(--touch);
   padding-inline: var(--space-3);
   border: 0;
@@ -16,7 +17,7 @@
   cursor: pointer;
 }
 
-.source[aria-pressed='true'] {
+.option[aria-pressed='true'] {
   background: var(--color-text);
   color: var(--color-bg);
 }

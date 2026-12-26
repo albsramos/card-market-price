@@ -3,7 +3,7 @@ import { estimateByCondition, totalRange } from './condition';
 import type { PricedCard } from './price';
 
 const priced = (market: number | null): PricedCard => ({
-  id: 'x', name: 'X', number: '1', setName: 'S', imageUrl: null,
+  id: 'x', language: 'en', name: 'X', number: '1', setName: 'S', imageUrl: null,
   prices: { USD: [{ printing: 'Normal', low: null, market, high: null }], EUR: [] },
   updatedAt: { USD: null, EUR: null },
   shopUrls: { USD: '', EUR: '' },

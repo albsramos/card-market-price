@@ -8,8 +8,13 @@ ort.env.wasm.wasmPaths = { mjs: scriptUrl, wasm: wasmUrl };
 // More than one thread needs cross-origin isolation headers, which vite.config.ts sets for dev and preview.
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, Math.ceil(navigator.hardwareConcurrency / 2)) : 1;
 
-export function createSession(url: string): Promise<ort.InferenceSession> {
-  return ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+/** Workers are named after the page's address, because their own files live in another folder. */
+export function pageUrl(path: string): string {
+  return new URL(path, self.name).href;
+}
+
+export function createSession(path: string): Promise<ort.InferenceSession> {
+  return ort.InferenceSession.create(pageUrl(path), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
 }
 
 export { ort };

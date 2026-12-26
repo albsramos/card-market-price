@@ -44,3 +44,28 @@
   opacity: 0.6;
   cursor: progress;
 }
+
+.pick {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-block-size: var(--touch);
+  border-radius: var(--radius-2);
+  color: var(--color-accent-on-dark);
+  cursor: pointer;
+}
+
+.pick:focus-within {
+  outline: 2px solid var(--color-accent-on-dark);
+}
+
+.pick[data-disabled='true'] {
+  opacity: 0.6;
+}
+
+.file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}

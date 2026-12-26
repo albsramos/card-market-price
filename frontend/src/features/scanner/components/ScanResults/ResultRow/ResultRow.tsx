@@ -1,5 +1,13 @@
 import { estimateRange } from '../../../domain/condition';
-import { formatPrice, isPrintingSensitive, type Currency, type PricedCard } from '../../../domain/price';
+import { LANGUAGES } from '../../../domain/language';
+import {
+  formatPrice,
+  headlinePrinting,
+  isPrintingSensitive,
+  pricedCurrency,
+  type Currency,
+  type PricedCard,
+} from '../../../domain/price';
 import type { Finding } from '../../../domain/scanLog';
 import styles from './ResultRow.module.css';
 
@@ -7,17 +15,19 @@ type ResultRowProps = {
   finding: Finding;
   card: PricedCard | undefined;
   isFailed?: boolean;
-  currency: Currency;
+  /** The shop the user prefers. Another is shown if only that one has a price. */
+  preferredCurrency: Currency;
   onOpen: () => void;
   onRemove: () => void;
 };
 
 const SHOPS: Record<Currency, string> = { USD: 'TCGplayer', EUR: 'Cardmarket' };
 
-export function ResultRow({ finding, card, isFailed = false, currency, onOpen, onRemove }: ResultRowProps) {
+export function ResultRow({ finding, card, isFailed = false, preferredCurrency, onOpen, onRemove }: ResultRowProps) {
   if (!card) return <li className={styles.root}>{isFailed ? 'This card could not load.' : 'Loading…'}</li>;
 
-  const isChoice = finding.cardIds.length > 1;
+  const isChoice = finding.kind !== 'identified';
+  const currency = pricedCurrency(card, preferredCurrency);
   const range = estimateRange(card, currency);
   // The chosen price source's shop comes first.
   const shops: Currency[] = currency === 'USD' ? ['USD', 'EUR'] : ['EUR', 'USD'];
@@ -31,15 +41,16 @@ export function ResultRow({ finding, card, isFailed = false, currency, onOpen, o
           {finding.copies > 1 && ` ×${finding.copies}`}
         </button>
         <p className={styles.detail}>
-          {card.setName} · {card.number}
+          {LANGUAGES[card.language].name} · {card.setName} · {card.number}
         </p>
         {isChoice && (
           <button type="button" className={styles.choice} onClick={onOpen}>
-            {finding.cardIds.length} possible matches. Pick one
+            {finding.copies > 1 && finding.kind !== 'suggested' ? 'One at a time: ' : ''}
+            {finding.kind === 'suggested' ? 'Our best guess. Tap to confirm' : `${finding.cardIds.length} possible versions. Pick one`}
           </button>
         )}
         {!isChoice && isPrintingSensitive(card, currency) && (
-          <p className={styles.detail}>Other printings cost more or less</p>
+          <p className={styles.detail}>{headlinePrinting(card, currency)} price. Other printings differ</p>
         )}
       </div>
       {!isChoice && (

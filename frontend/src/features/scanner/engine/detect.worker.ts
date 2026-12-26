@@ -19,7 +19,7 @@ const input = new OffscreenCanvas(INPUT, INPUT).getContext('2d', { willReadFrequ
 const preview = new OffscreenCanvas(PREVIEW, PREVIEW).getContext('2d', { willReadFrequently: true })!;
 const tensorData = new Float32Array(3 * INPUT * INPUT);
 
-const session = createSession('/models/card-corners.onnx');
+const session = createSession('models/card-corners.onnx');
 session.then(
   () => reply({ type: 'ready' }),
   (error: unknown) => {

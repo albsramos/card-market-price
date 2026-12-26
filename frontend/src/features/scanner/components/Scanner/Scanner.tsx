@@ -1,28 +1,37 @@
 import { useState, type CSSProperties } from 'react';
-import { useCurrency } from '../../hooks/useCurrency';
+import { SegmentedControl } from '@/shared/ui/SegmentedControl/SegmentedControl';
+import type { Language } from '../../domain/language';
+import type { Finding } from '../../domain/scanLog';
+import { useCurrency, useCardLanguage } from '../../hooks/usePreferences';
 import { useScanner } from '../../hooks/useScanner';
 import { CardSheet } from '../CardSheet/CardSheet';
-import { CurrencySwitch } from '../CurrencySwitch/CurrencySwitch';
 import { ScanResults } from '../ScanResults/ScanResults';
+import { CARD_LANGUAGES, PRICE_SOURCES } from '../switchOptions';
 import { CardLabel } from './CardLabel/CardLabel';
 import { CardOutlines } from './CardOutlines/CardOutlines';
 import { CardWall } from './CardWall/CardWall';
 import styles from './Scanner.module.css';
+import { ReadingPanel } from './ReadingPanel/ReadingPanel';
 import { StartPanel } from './StartPanel/StartPanel';
 import { StatusBar } from './StatusBar/StatusBar';
 
-type Selection = { key: string; cardIds: string[] };
+type Selection = Pick<Finding, 'key' | 'cardIds' | 'kind'>;
 
 export function Scanner() {
   const scanner = useScanner();
   const [currency, setCurrency] = useCurrency();
+  const [language, setLanguage] = useCardLanguage();
   const [selection, setSelection] = useState<Selection | null>(null);
   const { phase, frame, cards, findings } = scanner;
 
   const handleChoose = (cardId: string) => {
     if (!selection) return;
     scanner.resolve(selection.key, cardId);
-    setSelection({ key: cardId, cardIds: [cardId] });
+    setSelection({ key: cardId, cardIds: [cardId], kind: 'identified' });
+  };
+  const handleLanguage = (next: Language) => {
+    setLanguage(next);
+    scanner.setLanguage(next);
   };
   const handleFinish = () => {
     setSelection(null);
@@ -30,8 +39,12 @@ export function Scanner() {
   };
   const handleNewScan = () => {
     setSelection(null);
-    scanner.start();
+    scanner.restart();
   };
+
+  const languageSwitch = (
+    <SegmentedControl label="Card language" options={CARD_LANGUAGES} value={language} onChange={handleLanguage} />
+  );
 
   return (
     <main className={styles.root}>
@@ -41,21 +54,24 @@ export function Scanner() {
           <>
             <CardOutlines cards={cards} frame={frame} />
             {cards.map((card) => (
-              <CardLabel key={card.trackId} card={card} frame={frame} currency={currency} onSelect={setSelection} />
+              <CardLabel key={card.trackId} card={card} frame={frame} preferredCurrency={currency} onSelect={setSelection} />
             ))}
           </>
         )}
       </div>
       {phase === 'scanning' && (
-        <StatusBar foundCount={findings.length} waitingCount={scanner.waitingCount} onFinish={handleFinish}>
-          <CurrencySwitch currency={currency} onChange={setCurrency} />
-        </StatusBar>
+        <>
+          <div className={styles.language}>
+            {languageSwitch}
+          </div>
+          <StatusBar foundCount={findings.length} waitingCount={scanner.waitingCount} onFinish={handleFinish}>
+            <SegmentedControl label="Price source" options={PRICE_SOURCES} value={currency} onChange={setCurrency} />
+          </StatusBar>
+        </>
       )}
       {phase === 'finished' && (
         <ScanResults
           findings={findings}
-          currency={currency}
-          onCurrencyChange={setCurrency}
           onOpen={setSelection}
           onRemove={scanner.remove}
           onNewScan={handleNewScan}
@@ -64,12 +80,26 @@ export function Scanner() {
       {(phase === 'idle' || phase === 'starting' || phase === 'failed') && (
         <>
           <CardWall />
-          <StartPanel isStarting={phase === 'starting'} error={scanner.error} onStart={scanner.start} />
+          <StartPanel
+            isStarting={phase === 'starting'}
+            error={scanner.error}
+            onStart={() => scanner.start(language)}
+            onPickFile={(file) => scanner.startRecording(language, file)}
+          >
+            {languageSwitch}
+          </StartPanel>
+        </>
+      )}
+      {phase === 'reading' && (
+        <>
+          <CardWall />
+          <ReadingPanel progress={scanner.progress} foundCount={findings.length} onStop={handleFinish} />
         </>
       )}
       {selection && (
         <CardSheet
           cardIds={selection.cardIds}
+          kind={selection.kind}
           currency={currency}
           onChoose={handleChoose}
           onClose={() => setSelection(null)}

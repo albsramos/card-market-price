@@ -1,10 +1,9 @@
 import { similarity, type Signature } from './signature';
-import type { Verdict } from './identity';
+import type { Settled } from './identity';
 
-export type Settled = Exclude<Verdict, { kind: 'undecided' }>;
-
-/** Identifies an answer: the card id, or all possible ids joined. */
+/** Identifies an answer: the card id, all possible ids joined, or the best guess marked as unconfirmed. */
 export function keyOf(verdict: Settled): string {
+  if (verdict.kind === 'suggested') return `?${verdict.cardIds[0]}`;
   return verdict.kind === 'identified' ? verdict.cardId : verdict.cardIds.toSorted().join('|');
 }
 

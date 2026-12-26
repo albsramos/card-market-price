@@ -1,26 +1,29 @@
-import { keyOf, type Settled } from './sessionMemory';
+import { cardIdsOf, type Settled } from './identity';
+import { keyOf } from './sessionMemory';
 
-/** One line of the finished scan. More than one id means the printings were too alike to tell apart. */
+/** One line of the finished scan. */
 export type Finding = {
   key: string;
   cardIds: string[];
+  /** `identified` is certain. For the others the user picks from `cardIds`. */
+  kind: Settled['kind'];
   /** Most copies in view at the same moment. Copies on different pages look the same, so this can be too low. */
   copies: number;
 };
 
-/** Frames in a row that must show an extra copy before it counts. A bad frame can show one card twice. */
-const FRAMES_TO_COUNT_COPY = 4;
-
 /** Everything found in this scan, in the order it was found. */
 export class ScanLog {
   private list: Finding[] = [];
-  private readonly streaks = new Map<string, number>();
+  /** Copies of an unsure line that the user has already told apart. */
+  private readonly picked = new Map<string, number>();
+  /** Copies in the frame before. An extra copy counts once two frames in a row show it. */
+  private lastCopies = new Map<string, number>();
 
   get findings(): readonly Finding[] {
     return this.list;
   }
 
-  /** Records the settled cards visible in one frame. */
+  /** Records the settled cards visible in one frame. Each copy must have been read, so lookalikes don't count. */
   add(visible: Settled[]): void {
     const counts = new Map<string, { verdict: Settled; copies: number }>();
     for (const verdict of visible) {
@@ -29,22 +32,29 @@ export class ScanLog {
     }
     for (const [key, { verdict, copies }] of counts) {
       const known = this.list.find((finding) => finding.key === key);
-      if (!known) this.list = [...this.list, { key, cardIds: cardIdsOf(verdict), copies: 1 }];
-      const streak = copies > (known?.copies ?? 1) ? (this.streaks.get(key) ?? 0) + 1 : 0;
-      this.streaks.set(key, streak);
-      if (known && streak >= FRAMES_TO_COUNT_COPY) this.replace(key, { ...known, copies: known.copies + 1 });
+      const picked = this.picked.get(key) ?? 0;
+      if (!known && copies > picked) this.list = [...this.list, { key, cardIds: cardIdsOf(verdict), kind: verdict.kind, copies: 1 }];
+      const steady = Math.min(copies, this.lastCopies.get(key) ?? 0) - picked;
+      if (known && steady > known.copies) this.replace(key, { ...known, copies: steady });
     }
-    for (const key of this.streaks.keys()) if (!counts.has(key)) this.streaks.delete(key);
+    this.lastCopies = new Map([...counts].map(([key, { copies }]) => [key, copies]));
   }
 
-  /** The user said which printing it is. Joins an existing line for that card. */
-  resolve(key: string, cardId: string): void {
+  /**
+   * The user said which card one copy is. It joins an existing line for that card. True if no unsure copy is left.
+   */
+  resolve(key: string, cardId: string): boolean {
     const finding = this.list.find((item) => item.key === key);
-    if (!finding || key === cardId) return;
+    if (!finding || key === cardId) return true;
     const existing = this.list.find((item) => item.key === cardId);
-    const merged = { key: cardId, cardIds: [cardId], copies: finding.copies + (existing?.copies ?? 0) };
-    this.list = this.list.filter((item) => item !== existing);
-    this.replace(key, merged);
+    const copies = 1 + (existing?.copies ?? 0);
+    const merged: Finding = { key: cardId, cardIds: [cardId], kind: 'identified', copies };
+    const rest: Finding[] = finding.copies > 1 ? [{ ...finding, copies: finding.copies - 1 }] : [];
+    this.list = this.list
+      .filter((item) => item !== existing)
+      .flatMap((item) => (item === finding ? [merged, ...rest] : item));
+    if (rest.length > 0) this.picked.set(key, (this.picked.get(key) ?? 0) + 1);
+    return rest.length === 0;
   }
 
   remove(key: string): void {
@@ -53,14 +63,11 @@ export class ScanLog {
 
   clear(): void {
     this.list = [];
-    this.streaks.clear();
+    this.lastCopies.clear();
+    this.picked.clear();
   }
 
   private replace(key: string, next: Finding): void {
     this.list = this.list.map((finding) => (finding.key === key ? next : finding));
   }
-}
-
-function cardIdsOf(verdict: Settled): string[] {
-  return verdict.kind === 'identified' ? [verdict.cardId] : verdict.cardIds;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Quad } from './geometry';
-import type { Candidate } from './identity';
+import type { Read } from './identity';
 import type { Signature } from './signature';
 import { Tracker, type Detection } from './tracker';
 
@@ -19,8 +19,14 @@ function at(x: number, y: number, card: number, options: Partial<Detection> & { 
   return { quad, sharpness: options.sharpness ?? 100, signature: look(card, options.noise) };
 }
 
-const clear = (cardId: string): Candidate[] => [{ cardId, score: 0.9 }, { cardId: 'other', score: 0.6 }];
-const close = (a: string, b: string): Candidate[] => [{ cardId: a, score: 0.9 }, { cardId: b, score: 0.89 }];
+const clear = (cardId: string): Read => ({
+  language: 'en', looksLike: 'latin',
+  candidates: [{ cardId, score: 0.9 }, { cardId: 'other', score: 0.6 }],
+});
+const close = (a: string, b: string): Read => ({
+  language: 'en', looksLike: 'latin',
+  candidates: [{ cardId: a, score: 0.9 }, { cardId: b, score: 0.89 }],
+});
 
 function scan(tracker: Tracker, detections: Detection[], now: number) {
   const frame = { ...SIZE, now };
@@ -126,7 +132,7 @@ describe('Tracker', () => {
 
     scan(tracker, [at(100, 100, 1)], 50);
     tracker.resolve('a|b', 'b');
-    expect(tracker.log.findings).toEqual([{ key: 'b', cardIds: ['b'], copies: 1 }]);
+    expect(tracker.log.findings).toEqual([{ key: 'b', cardIds: ['b'], kind: 'identified', copies: 1 }]);
     scan(tracker, [], 5000);
     scan(tracker, [at(300, 300, 1)], 6000);
     expect(tracker.tracks[0]!.verdict).toEqual({ kind: 'identified', cardId: 'b' });
@@ -140,7 +146,7 @@ describe('Tracker', () => {
     for (const now of [50, 100, 150, 200]) scan(tracker, [at(100, 100, 1), at(500, 100, 1)], now);
     scan(tracker, [], 5000);
     scan(tracker, [at(300, 300, 1)], 6000);
-    expect(tracker.log.findings).toEqual([{ key: 'umbreon', cardIds: ['umbreon'], copies: 2 }]);
+    expect(tracker.log.findings).toEqual([{ key: 'umbreon', cardIds: ['umbreon'], kind: 'identified', copies: 2 }]);
   });
 
   it('reads a remembered lookalike before counting it as a second copy', () => {
@@ -152,7 +158,7 @@ describe('Tracker', () => {
     const [lookalike] = scan(tracker, [at(100, 100, 1), at(500, 100, 1, { noise: 0.2 })], 50);
     expect(lookalike).toBeDefined();
     for (const now of [100, 150, 200, 250, 300]) scan(tracker, [at(100, 100, 1), at(500, 100, 1, { noise: 0.2 })], now);
-    expect(tracker.log.findings).toEqual([{ key: 'purugly', cardIds: ['purugly'], copies: 1 }]);
+    expect(tracker.log.findings).toEqual([{ key: 'purugly', cardIds: ['purugly'], kind: 'identified', copies: 1 }]);
 
     tracker.addRead(lookalike!.id, clear('proton'), look(1, 0.2), 300);
     scan(tracker, [at(100, 100, 1), at(500, 100, 1, { noise: 0.2 })], 350);
@@ -168,13 +174,51 @@ describe('Tracker', () => {
     for (const now of [20, 40, 60, 80, 90]) scan(tracker, [at(100, 100, 1), at(110, 200, 1)], now);
     // A fast pan: the old position is still remembered while the card shows up elsewhere.
     scan(tracker, [at(600, 100, 1)], 100);
-    expect(tracker.log.findings).toEqual([{ key: 'umbreon', cardIds: ['umbreon'], copies: 1 }]);
+    expect(tracker.log.findings).toEqual([{ key: 'umbreon', cardIds: ['umbreon'], kind: 'identified', copies: 1 }]);
+  });
+
+  it('only suggests Japanese matches, and keeps the one the user picks', () => {
+    const tracker = new Tracker();
+    const [card] = scan(tracker, [at(100, 100, 1)], 0);
+    const read: Read = { language: 'ja', looksLike: 'ja', candidates: [{ cardId: 'ja/a', score: 0.7 }, { cardId: 'ja/b', score: 0.4 }] };
+    tracker.addRead(card!.id, read, look(1), 0);
+    scan(tracker, [at(100, 100, 1)], 50);
+    expect(tracker.log.findings).toEqual([{ key: '?ja/a', cardIds: ['ja/a', 'ja/b'], kind: 'suggested', copies: 1 }]);
+    tracker.resolve('?ja/a', 'ja/a');
+    scan(tracker, [at(100, 100, 1)], 100);
+    expect(tracker.log.findings).toEqual([{ key: 'ja/a', cardIds: ['ja/a'], kind: 'identified', copies: 1 }]);
+  });
+
+  it('holds the price back when a card looks like another language, and rereads it after a switch', () => {
+    const tracker = new Tracker();
+    const [card] = scan(tracker, [at(100, 100, 1)], 0);
+    const doubtful: Read = { ...clear('english-twin'), looksLike: 'ja' };
+    tracker.addRead(card!.id, doubtful, look(1), 0);
+    tracker.addRead(card!.id, doubtful, look(1), 10);
+    tracker.addRead(card!.id, { ...clear('english-twin'), looksLike: null }, look(1), 20);
+    expect(tracker.tracks[0]!.verdict).toEqual({ kind: 'undecided' });
+    tracker.addRead(card!.id, doubtful, look(1), 30);
+    tracker.addRead(card!.id, doubtful, look(1), 40);
+    expect(tracker.tracks[0]!.verdict).toEqual({ kind: 'otherLanguage', script: 'ja' });
+    expect(tracker.log.findings).toEqual([]);
+    tracker.retryUnsettled();
+    expect(scan(tracker, [at(100, 100, 1)], 50)).toHaveLength(1);
+  });
+
+  it('says a Japanese card is not listed instead of guessing', () => {
+    const tracker = new Tracker();
+    const [card] = scan(tracker, [at(100, 100, 1)], 0);
+    const noMatch: Read = { language: 'ja', looksLike: 'ja', candidates: [{ cardId: 'ja/x', score: 0.2 }] };
+    for (const now of [0, 1000, 2000]) tracker.addRead(card!.id, noMatch, look(1), now);
+    expect(tracker.tracks[0]!.verdict).toEqual({ kind: 'unlisted', language: 'ja' });
+    expect(scan(tracker, [at(100, 100, 1)], 9000)).toEqual([]);
+    expect(tracker.log.findings).toEqual([]);
   });
 
   it('backs off from a card it cannot read', () => {
     const tracker = new Tracker();
     const [card] = scan(tracker, [at(100, 100, 1)], 0);
-    tracker.addRead(card!.id, [{ cardId: 'a', score: 0.2 }], look(1), 0);
+    tracker.addRead(card!.id, { language: 'en', looksLike: 'latin', candidates: [{ cardId: 'a', score: 0.2 }] }, look(1), 0);
     expect(scan(tracker, [at(100, 100, 1)], 50)).toEqual([]);
     expect(scan(tracker, [at(100, 100, 1)], 600)).toHaveLength(1);
   });

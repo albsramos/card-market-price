@@ -2,29 +2,47 @@ import type { CSSProperties } from 'react';
 import { usePricedCards } from '../../../api/pricedCard';
 import { estimateRange } from '../../../domain/condition';
 import { centerOf } from '../../../domain/geometry';
-import { formatPrice, type Currency } from '../../../domain/price';
+import { cardIdsOf, isSettled } from '../../../domain/identity';
+import { LANGUAGES, type Script } from '../../../domain/language';
+import { formatPrice, pricedCurrency, type Currency } from '../../../domain/price';
+import type { Finding } from '../../../domain/scanLog';
+import { keyOf } from '../../../domain/sessionMemory';
 import type { VisibleCard } from '../../../engine/ScannerEngine';
 import styles from './CardLabel.module.css';
+
+const SCRIPT_NAMES: Record<Script, string> = { latin: 'English or Portuguese', ja: 'Japanese', 'zh-tw': 'Chinese' };
 
 type CardLabelProps = {
   card: VisibleCard;
   frame: { width: number; height: number };
-  currency: Currency;
-  onSelect: (selection: { key: string; cardIds: string[] }) => void;
+  preferredCurrency: Currency;
+  onSelect: (selection: Pick<Finding, 'key' | 'cardIds' | 'kind'>) => void;
 };
 
-export function CardLabel({ card, frame, currency, onSelect }: CardLabelProps) {
+export function CardLabel({ card, frame, preferredCurrency, onSelect }: CardLabelProps) {
   const { verdict } = card;
-  const cardIds = verdict.kind === 'identified' ? [verdict.cardId] : verdict.kind === 'ambiguous' ? verdict.cardIds : [];
+  const cardIds = isSettled(verdict) ? cardIdsOf(verdict) : [];
   const [first] = usePricedCards(cardIds);
-  if (!first) return null;
 
   const [x, y] = centerOf(card.quad);
   const position = { '--x': `${(x / frame.width) * 100}%`, '--y': `${(y / frame.height) * 100}%` } as CSSProperties;
-  const isChoice = cardIds.length > 1;
+  if (verdict.kind === 'unlisted' || verdict.kind === 'otherLanguage') {
+    const isUnlisted = verdict.kind === 'unlisted';
+    return (
+      <span className={styles.root} style={position} data-state={verdict.kind}>
+        {isUnlisted ? 'Not in our list' : `Looks ${SCRIPT_NAMES[verdict.script]}`}
+        <span className={styles.damaged}>{isUnlisted ? LANGUAGES[verdict.language].name : 'Switch language at the top'}</span>
+      </span>
+    );
+  }
+  if (!first || !isSettled(verdict)) return null;
+
+  const currency = first.data ? pricedCurrency(first.data, preferredCurrency) : preferredCurrency;
+  const isChoice = verdict.kind !== 'identified';
   const range = first.data && !isChoice ? estimateRange(first.data, currency) : null;
   const price = range ? formatPrice(range.nearMint, currency) : 'No price';
-  const text = isChoice ? `${cardIds.length} matches` : first.isPending ? '…' : price;
+  const question = verdict.kind === 'suggested' ? 'Tap to confirm' : `${cardIds.length} matches`;
+  const text = isChoice ? question : first.isPending ? '…' : price;
 
   return (
     <button
@@ -33,8 +51,11 @@ export function CardLabel({ card, frame, currency, onSelect }: CardLabelProps) {
       style={position}
       data-state={verdict.kind}
       aria-label={first.data ? `${first.data.name}, ${text}` : text}
-      onClick={() => onSelect({ key: cardIds.toSorted().join('|'), cardIds })}
+      onClick={() => onSelect({ key: keyOf(verdict), cardIds, kind: verdict.kind })}
     >
+      {first.data && first.data.language !== 'en' && (
+        <span className={styles.language}>{LANGUAGES[first.data.language].tag} </span>
+      )}
       {text}
       {range && <span className={styles.damaged}>damaged ~{formatPrice(range.damaged, currency)}</span>}
     </button>

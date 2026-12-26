@@ -47,6 +47,31 @@ Whole app in desktop Chromium on 4 cores, about 5 frames a second:
 
 Not measured yet: any phone, and binders held by a person in normal use.
 
+## Languages
+
+The user says which language they are scanning, and only that part of the index is searched. A classifier in
+`cards.bin` also guesses Latin, Japanese or Chinese from the same features. It is a safety check, not a detector: on
+blurry real footage it is confidently wrong about 1 time in 10, so three such reads are needed before the app says a
+card looks like another language.
+
+On clean simulated shots it flags about 77% of Japanese and Chinese cards scanned as English. About 17-19% would show
+an English price after one frame, so choosing the right language matters.
+
+- **Portuguese** shares the English pictures and prices. Reprints from sets never sold in Portuguese are dropped.
+  Oldest cards tested on simulated shots are from 2011 (98% right card first). The source has no pictures of older ones.
+- **Japanese and Chinese** matches are only suggested, because about 70% of those cards have no picture to compare
+  with. A missing card matched some other card in 13% of tests, and no score cutoff separates the two.
+
+## Twins
+
+In old sets the holo and the plain card share a picture and differ in number and price. The matcher preferred the plain
+Vileplume for a holo one in real footage. These pairs are listed in `cards.json` and always put to the user.
+
+## Photos and videos
+
+`recording.ts` steps through a file instead of playing it, and waits for every read. A 4-second phone video of old
+Portuguese cards took about 30 seconds on one thread. All 6 cards that were fully in view were found.
+
 ## Known limits
 
 - The corner model misses cards in crowded frames, and often those under glare.

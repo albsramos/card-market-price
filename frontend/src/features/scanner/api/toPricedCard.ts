@@ -1,3 +1,4 @@
+import { LANGUAGES, toCardId, type Language } from '../domain/language';
 import type { Price, PricedCard } from '../domain/price';
 
 type TcgplayerPrinting = { productId?: number; lowPrice?: number | null; marketPrice?: number | null; highPrice?: number | null };
@@ -24,10 +25,11 @@ const PRINTINGS: Record<string, string> = {
   '1st-edition-holofoil': '1st Edition holo',
 };
 
-export function toPricedCard(dto: CardDto): PricedCard {
+export function toPricedCard(dto: CardDto, language: Language): PricedCard {
   const official = dto.set.cardCount?.official;
   return {
-    id: dto.id,
+    id: toCardId(language, dto.id),
+    language,
     name: dto.name,
     number: official ? `${dto.localId}/${official}` : dto.localId,
     setName: dto.set.name,
@@ -37,7 +39,7 @@ export function toPricedCard(dto: CardDto): PricedCard {
       USD: dto.pricing?.tcgplayer?.updated ?? null,
       EUR: dto.pricing?.cardmarket?.updated ?? null,
     },
-    shopUrls: { USD: tcgplayerUrl(dto), EUR: cardmarketUrl(dto) },
+    shopUrls: { USD: tcgplayerUrl(dto), EUR: cardmarketUrl(dto, language) },
   };
 }
 
@@ -48,10 +50,12 @@ function tcgplayerUrl(dto: CardDto): string {
   return `https://www.tcgplayer.com/search/pokemon/product?q=${encodeURIComponent(searchText(dto))}`;
 }
 
-function cardmarketUrl(dto: CardDto): string {
+/** Cardmarket sells every language on one page, so the link filters its offers. */
+function cardmarketUrl(dto: CardDto, language: Language): string {
+  const filter = `&language=${LANGUAGES[language].cardmarketId}`;
   const productId = dto.pricing?.cardmarket?.['idProduct'];
-  if (typeof productId === 'number') return `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${productId}`;
-  return `https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${encodeURIComponent(dto.name)}`;
+  if (typeof productId === 'number') return `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${productId}${filter}`;
+  return `https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=${encodeURIComponent(dto.name)}${filter}`;
 }
 
 const searchText = (dto: CardDto) => `${dto.name} ${dto.localId} ${dto.set.name}`;

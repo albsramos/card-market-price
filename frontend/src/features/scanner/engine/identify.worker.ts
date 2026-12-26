@@ -1,6 +1,6 @@
 import { CardIndex } from './cardIndex';
 import type { IdentifyReply, IdentifyRequest } from './messages';
-import { createSession, ort } from './onnx';
+import { createSession, ort, pageUrl } from './onnx';
 import { warpCard } from './warp';
 
 const WIDTH = 168;
@@ -11,7 +11,7 @@ const DEVIATION = [0.229, 0.224, 0.225];
 
 const reply = (message: IdentifyReply) => self.postMessage(message);
 
-const loaded = Promise.all([createSession('/models/card-features.onnx'), CardIndex.load('/index')]);
+const loaded = Promise.all([createSession('models/card-features.onnx'), CardIndex.load(pageUrl('index'))]);
 loaded.then(
   () => reply({ type: 'ready' }),
   (error: unknown) => {
@@ -21,7 +21,7 @@ loaded.then(
 );
 
 self.onmessage = async (event: MessageEvent<IdentifyRequest>) => {
-  const { frame, cards } = event.data;
+  const { frame, language, cards } = event.data;
   try {
     const [model, index] = await loaded;
     const canvas = new OffscreenCanvas(frame.width, frame.height).getContext('2d', { willReadFrequently: true })!;
@@ -41,7 +41,7 @@ self.onmessage = async (event: MessageEvent<IdentifyRequest>) => {
       type: 'identified',
       reads: cards.map(({ trackId }, card) => ({
         trackId,
-        candidates: index.nearest(index.fingerprint(tokens.subarray(card * size, (card + 1) * size)), CANDIDATES),
+        read: index.read(tokens.subarray(card * size, (card + 1) * size), language, CANDIDATES),
       })),
     });
   } catch (error) {
