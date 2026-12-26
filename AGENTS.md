@@ -22,6 +22,7 @@ frontend/src/features/scanner/
   components/   UI
 frontend/src/shared/             http, styles/tokens.css
 tools/build_index.py             rebuilds the card index
+.github/workflows/pages.yml      puts every push on GitHub Pages
 ```
 
 ## Always

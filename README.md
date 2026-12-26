@@ -12,15 +12,11 @@ make setup
 make dev      # http://localhost:5173
 ```
 
-Browsers only allow the camera on `localhost` or `https`. To try it on a phone, serve `frontend/dist` (`make build`)
-from any static https host that sends these headers, which let the models use several CPU threads:
+Browsers only allow the camera on `localhost` or `https`. To try it on a phone, use GitHub Pages: set **Settings > Pages >
+Source** to **GitHub Actions** once, and `.github/workflows/pages.yml` puts every push online. Pages on a private
+repository needs a paid GitHub plan, and the site itself is public either way.
 
-```
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: require-corp
-```
-
-It also runs without them, only slower.
+Any other static https host works too. The service worker adds the headers that let the models use several CPU threads.
 
 ## Good to know
 
